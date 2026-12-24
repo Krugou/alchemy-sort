@@ -22,7 +22,10 @@ export const LIQUIDS: Liquid[] = [
   { name: 'lime', hex: '#a6e034', glyph: 'M0 -.85V.85M-.85 0H.85' },
   { name: 'indigo', hex: '#3b45c9', glyph: 'M-.7 -.7H.7V.7H-.7Z' },
   { name: 'umber', hex: '#8d5636', glyph: 'M-.75 -.75L.75 .75M.75 -.75L-.75 .75' },
+  // Not a liquid: how a layer looks while it is still in the dark.
+  { name: 'unknown', hex: '#2c3a36', glyph: 'M-.5 -.45A.5 .5 0 1 1 .15 .02Q0 .12 0 .38M0 .85V.86' },
 ];
+export const HIDDEN = LIQUIDS.length - 1;
 
 export const rgba = (hex: string, a: number): string => {
   const n = parseInt(hex.slice(1), 16);

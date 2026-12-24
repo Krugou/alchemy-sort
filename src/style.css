@@ -78,10 +78,60 @@ header {
   border-radius: 3px;
   box-shadow: inset 0 0 0 3px var(--paper), inset 0 0 0 4px #8d6b3f, 0 3px 10px #0008;
 }
-h1, .label p { margin: 0; font-family: 'IM Fell English', Georgia, serif; font-weight: 400; }
-h1 { font-size: 15px; line-height: 1.1; }
-.label p { font-size: 27px; line-height: 1.05; }
+h1, .label { font-family: 'IM Fell English', Georgia, serif; font-weight: 400; }
+.label .mode { display: flex; align-items: center; justify-content: center; gap: 3px; font-size: 16px; line-height: 1.15; white-space: nowrap; }
+.label .mode svg { width: 13px; height: 13px; margin-right: -6px; stroke-width: 2.4; }
+.label .number { display: block; font-size: 27px; line-height: 1.05; }
 #level { font: 700 .9em/1 'Alegreya Sans', sans-serif; }
+
+/* Transmutation: what to make, and what makes it. */
+#recipe {
+  grid-column: 1 / -1;
+  justify-self: center;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 6px 20px;
+  margin-top: 10px;
+}
+#recipe[hidden], #light[hidden] { display: none; }
+#recipe ul { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin: 0; padding: 0; list-style: none; }
+#recipe li { display: flex; align-items: center; gap: 5px; }
+.goals li { padding: 3px 9px 3px 5px; color: var(--ink); background: var(--paper); border-radius: 3px; box-shadow: 0 2px 5px #0007; }
+.goals .done { background: #b9c99a; }
+#recipe .mixes { gap: 6px 16px; color: var(--muted); }
+.swatch { width: 19px; height: 19px; stroke: #1a100af0; stroke-width: .26; }
+.swatch circle { stroke: #0006; stroke-width: .12; }
+
+dialog {
+  width: min(440px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  padding: 18px 14px 14px;
+  overflow: auto;
+  color: var(--ink);
+  background: var(--paper);
+  border: 0;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 4px var(--paper), inset 0 0 0 5px #8d6b3f, 0 12px 50px #000c;
+}
+dialog::backdrop { background: #060b09b8; }
+dialog h1 { margin: 0 0 8px; font-size: 32px; line-height: 1.1; text-align: center; }
+#mode-list button {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 1px 10px;
+  width: 100%;
+  padding: 10px 12px;
+  text-align: left;
+  border-radius: 4px;
+}
+#mode-list button + button { border-top: 1px solid #8d6b3f55; }
+#mode-list strong { font: 400 21px/1.2 'IM Fell English', Georgia, serif; }
+#mode-list .at { align-self: center; color: #6b4c2c; }
+#mode-list .about { grid-column: 1 / -1; line-height: 1.25; }
+#mode-list [aria-current] { background: #cfb47c; }
+#mode-list button:focus-visible { outline-color: #7a4a1c; outline-offset: -2px; }
 
 .icon {
   display: grid;
@@ -126,19 +176,24 @@ footer { display: grid; justify-items: center; gap: 10px; }
   background: var(--brass);
   box-shadow: 0 2px 14px #d8a65766;
 }
+.controls #light[aria-pressed='true'] { color: var(--ink); background: var(--brass); }
+.lighting .bottle { cursor: help; }
 .won .controls button:not(#next) { display: none; }
 .won .controls #next { display: flex; }
 .won #message { font: 24px/1.1 'IM Fell English', Georgia, serif; }
 
 @media (hover: hover) {
   .icon:hover:not(:disabled, [aria-pressed='true']) { background: #ffffff14; }
-  .controls button:hover:not(:disabled, #next) { background: #452d1c; }
+  #mode-list button:hover:not([aria-current]) { background: #dcc795; }
+  .controls button:hover:not(:disabled, #next, [aria-pressed='true']) { background: #452d1c; }
   .controls #next:hover { background: #ebbd72; }
 }
 
 @media (max-width: 420px) {
   .label { min-width: 112px; padding-inline: 10px; }
-  .label p { font-size: 24px; }
+  .label .number { font-size: 24px; }
+  #recipe { gap: 6px; }
+  .controls:has(#light:not([hidden])) button { flex-direction: column; gap: 1px; padding: 5px 4px; font-size: 15px; line-height: 1.1; }
   .shelf-label { grid-column: 1; margin-left: -8px; }
   .settings { grid-column: 3; }
   .shelf-label .icon { width: 40px; }
@@ -154,6 +209,13 @@ footer { display: grid; justify-items: center; gap: 10px; }
   .shelf-label { display: grid; grid-template-columns: 1fr 1fr; justify-items: center; }
   .label { grid-area: 1 / 1 / 2 / 3; min-width: 104px; }
   #stage { margin: 0; }
+  #recipe { flex-direction: column; grid-column: 1; gap: 6px; margin: 0; font-size: 15px; }
+  #recipe ul { max-width: 170px; gap: 4px; }
+  .goals li { padding: 1px 6px 1px 3px; }
+  .goals span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .mixes li { flex: 0 1 auto; }
+  .swatch { width: 16px; height: 16px; }
+  .settings { grid-row: 3; }
   footer { width: 148px; align-content: center; }
   .controls { flex-direction: column; width: 100%; }
   .controls button, .controls #next { min-width: 0; min-height: 44px; }

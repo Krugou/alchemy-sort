@@ -108,7 +108,7 @@ export function mulberry32(seed: number): () => number {
   };
 }
 
-function shuffle<T>(arr: T[], rnd: () => number): T[] {
+export function shuffle<T>(arr: T[], rnd: () => number): T[] {
   for (let i = arr.length - 1; i > 0; i--) {
     const j = Math.floor(rnd() * (i + 1));
     [arr[i], arr[j]] = [arr[j], arr[i]];

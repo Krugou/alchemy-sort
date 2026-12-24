@@ -1,54 +1,64 @@
-import { type Bottle, CAPACITY, generateLevel } from './engine';
+import { type Mode, MODES } from './modes';
+import type { SavedRun } from './run';
 
-const KEY = 'alchemy-sort:v1';
+const KEY = 'alchemy-sort:v2';
+const CLASSIC_KEY = 'alchemy-sort:v1';
 
-/** An unfinished level. */
-export interface Run {
-  bottles: Bottle[];
-  history: Bottle[][];
-  moves: number;
-  extraUsed: boolean;
-}
+export interface Progress { level: number; unlocked: number; run: SavedRun | null }
 
 export interface Save {
-  level: number;
-  unlocked: number;
+  mode: Mode;
   muted: boolean;
   symbols: boolean;
-  run: Run | null;
-}
-
-const fingerprint = (bs: Bottle[]): string => bs.flat().sort((a, b) => a - b).join();
-
-/** Saved data may be corrupt, or come from an older version that dealt this level differently. */
-function validRun(run: Run | null | undefined, level: number): Run | null {
-  try {
-    if (!run) return null;
-    const deal = generateLevel(level);
-    const size = deal.length + (run.extraUsed ? 1 : 0);
-    const ok = (bs: Bottle[]): boolean =>
-      bs.length === size && bs.every((b) => b.length <= CAPACITY) && fingerprint(bs) === fingerprint(deal);
-    return ok(run.bottles) && run.history.every(ok) && Number.isInteger(run.moves) ? run : null;
-  } catch {
-    return null;
-  }
+  progress: Record<Mode, Progress>;
 }
 
 const levelNumber = (v: unknown): number =>
   Number.isInteger(v) && (v as number) >= 1 && (v as number) < 100000 ? (v as number) : 1;
 
-export function load(): Save {
-  let raw: Partial<Save> = {};
+function read(key: string): Record<string, any> | null {
   try {
-    raw = JSON.parse(localStorage.getItem(KEY) ?? '{}') ?? {};
-  } catch { /* Storage blocked or unreadable: start fresh. */ }
-  const level = levelNumber(raw.level);
+    const v = JSON.parse(localStorage.getItem(key) ?? 'null');
+    return v && typeof v === 'object' ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Version 1 had only the classic mode, and stored a snapshot of the bottles before each pour. */
+export function upgradeClassic(old: Record<string, any>): Progress {
+  let run: SavedRun | null = null;
+  try {
+    if (old.run) {
+      const states: number[][][] = [...old.run.history, old.run.bottles];
+      const pours = states.slice(1).map((s, k): [number, number] => [
+        s.findIndex((b, i) => b.length < states[k][i].length),
+        s.findIndex((b, i) => b.length > states[k][i].length),
+      ]);
+      run = { pours, extraUsed: old.run.extraUsed === true };
+    }
+  } catch { /* Damaged run: keep the level number, start the level again. */ }
+  return { level: levelNumber(old.level), unlocked: levelNumber(old.unlocked), run };
+}
+
+/** `first` is true for players who have not seen the choice of modes yet. */
+export function load(): { save: Save; first: boolean } {
+  const raw = read(KEY);
+  const old = raw ? null : read(CLASSIC_KEY);
+  const settings = raw ?? old ?? {};
+  const progress = Object.fromEntries(MODES.map((m) => {
+    const p = old && m === 'classic' ? upgradeClassic(old) : raw?.progress?.[m] ?? {};
+    const level = levelNumber(p.level);
+    return [m, { level, unlocked: Math.max(level, levelNumber(p.unlocked)), run: p.run ?? null }];
+  })) as Record<Mode, Progress>;
   return {
-    level,
-    unlocked: Math.max(level, levelNumber(raw.unlocked)),
-    muted: raw.muted === true,
-    symbols: raw.symbols === true,
-    run: validRun(raw.run, level),
+    first: !raw,
+    save: {
+      mode: MODES.includes(raw?.mode) ? raw!.mode : 'classic',
+      muted: settings.muted === true,
+      symbols: settings.symbols === true,
+      progress,
+    },
   };
 }
 

@@ -1,8 +1,9 @@
-import { type Bottle, isComplete, type Move } from './engine';
+import type { Bottle } from './engine';
+import { colorOf, hotAt, hotTarget, isHot, type WorldMove } from './modes';
 import {
   HALF_WIDTH, interiorPath, MOUTH_Y, NECK, rotate, spillTilt, surfaceLevels,
 } from './glass';
-import { LIQUIDS, rgba, tint } from './palette';
+import { HIDDEN, LIQUIDS, rgba, tint } from './palette';
 
 interface Rect { x: number; y: number; w: number; h: number }
 interface Home { x: number; y: number }
@@ -16,9 +17,16 @@ interface View {
   slosh: number;
   shake: number;
   cork: number;
+  /** Time left of the swirl after two colours fuse, and which colours to swirl. */
+  swirl: number;
+  swirlColors: [number, number];
 }
 
-interface Pour extends Move {
+/** One set of bottles. The reflection is laid out upside down and drawn through a flip. */
+interface World { bottles: Bottle[]; homes: Home[]; views: View[]; sign: 1 | -1 }
+
+interface Pour extends WorldMove {
+  world: number;
   /** Units in each bottle before the pour. */
   srcVolume: number;
   start: number;
@@ -26,10 +34,11 @@ interface Pour extends Move {
   onDone: () => void;
 }
 
-interface Spark { x: number; y: number; vx: number; vy: number; life: number; max: number; color: string; size: number }
+interface Spark { x: number; y: number; vx: number; vy: number; life: number; max: number; color: string; size: number; sign: 1 | -1 }
 
 const PITCH = 2.85;
 const ROW_UNITS = 7.5;
+const MIRROR_ROW_UNITS = 14.4;
 const TRAVEL = 0.27;
 const RETURN = 0.3;
 const TAU = Math.PI * 2;
@@ -49,10 +58,8 @@ export class Scene {
   private h = 0;
   private s = 20;
   private stage: Rect = { x: 0, y: 0, w: 1, h: 1 };
-  private homes: Home[] = [];
   private rowYs: number[] = [];
-  private views: View[] = [];
-  private bottles: Bottle[] = [];
+  private worlds: World[] = [];
   private pours: Pour[] = [];
   private sparks: Spark[] = [];
   private candle: { x: number; y: number; s: number } | null = null;
@@ -61,6 +68,11 @@ export class Scene {
 
   selected = -1;
   symbols = false;
+  /** Units in the dark, counted from the bottom of each bottle. */
+  hidden: number[] = [];
+  /** Pours made so far, for the countdown on volatile layers. */
+  pourCount = 0;
+  isCorked: (world: number, i: number) => boolean = () => false;
   onCork: () => void = () => {};
   reduced = matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -78,15 +90,22 @@ export class Scene {
   }
 
   /** Swap in a new set of bottles with no pour, for example on a new level or undo. */
-  setBottles(bottles: Bottle[], fresh: boolean): void {
+  setBottles(worlds: Bottle[][], fresh: boolean): void {
     this.finishPours();
-    const old = this.bottles;
-    this.bottles = bottles;
-    if (fresh) this.views = [];
-    this.views.length = Math.min(this.views.length, bottles.length);
-    bottles.forEach((b, i) => {
-      if (this.views[i] && old[i]?.length !== b.length) this.views[i].slosh = 1;
+    const old = this.worlds;
+    if (fresh) this.sparks = [];
+    this.worlds = worlds.map((bottles, w) => {
+      const views = fresh ? [] : old[w]?.views ?? [];
+      bottles.forEach((b, i) => {
+        if (views[i] && old[w].bottles[i]?.length !== b.length) views[i].slosh = 1;
+      });
+      return { bottles, views, homes: old[w]?.homes ?? [], sign: w ? -1 : 1 };
     });
+  }
+
+  /** Update what the bottles hold once every pour has landed. */
+  settle(worlds: Bottle[][]): void {
+    if (!this.pours.length) this.worlds.forEach((world, w) => { world.bottles = worlds[w]; });
   }
 
   /**
@@ -103,34 +122,41 @@ export class Scene {
       c.height = Math.round(this.h * this.dpr);
     }
 
-    const n = this.bottles.length;
+    const n = this.worlds[0].bottles.length;
+    const mirrored = this.worlds.length > 1;
+    const rowUnits = mirrored ? MIRROR_ROW_UNITS : ROW_UNITS;
     let rows = 1;
     this.s = 0;
     for (let r = 1; r <= Math.min(4, n); r++) {
-      const s = Math.min(stage.w / (Math.ceil(n / r) * PITCH), stage.h / (r * ROW_UNITS), 46);
+      const s = Math.min(stage.w / (Math.ceil(n / r) * PITCH), stage.h / (r * rowUnits), 46);
       if (s > this.s + 0.01) { this.s = s; rows = r; }
     }
     const s = this.s;
-    const rowH = Math.min(stage.h / rows, ROW_UNITS * s * 1.18);
+    const rowH = Math.min(stage.h / rows, rowUnits * s * 1.18);
     const top = stage.y + (stage.h - rowH * rows) / 2;
-    this.homes = [];
+    const homes: Home[] = [];
     this.rowYs = [];
     let left = n;
     let widest = 0;
     for (let r = 0; r < rows; r++) {
       const inRow = Math.ceil(left / (rows - r));
       left -= inRow;
-      const y = top + rowH * (r + 1) - 0.42 * s;
+      const y = top + rowH * (r + 1) - (mirrored ? 7.1 : 0.42) * s;
       this.rowYs.push(y);
       const pitch = Math.min(stage.w / inRow, PITCH * s * 1.12);
       widest = Math.max(widest, pitch * inRow);
       for (let c = 0; c < inRow; c++) {
-        this.homes.push({ x: stage.x + stage.w / 2 + (c - (inRow - 1) / 2) * pitch, y });
+        homes.push({ x: stage.x + stage.w / 2 + (c - (inRow - 1) / 2) * pitch, y });
       }
     }
-    this.homes.forEach((home, i) => {
-      this.views[i] ??= { x: home.x, y: home.y - s * 0.8, lift: 0, liftV: 0, slosh: 1, shake: 0, cork: 0 };
-      if (!glide) Object.assign(this.views[i], home);
+    this.worlds.forEach((world) => {
+      world.homes = world.sign === 1 ? homes : homes.map(({ x, y }) => ({ x, y: -(y + this.thickness) }));
+      world.homes.forEach((home, i) => {
+        world.views[i] ??= {
+          x: home.x, y: home.y - s * 0.8, lift: 0, liftV: 0, slosh: 1, shake: 0, cork: 0, swirl: 0, swirlColors: [0, 0],
+        };
+        if (!glide) Object.assign(world.views[i], home);
+      });
     });
 
     const margin = (stage.w - widest) / 2;
@@ -140,20 +166,29 @@ export class Scene {
       : null;
     this.paintBackground(margin > 130 ? stage.x + Math.min(margin / 2, 170) : null);
 
-    return this.homes.map(({ x, y }) => ({
-      x: x - 1.3 * s, y: y + (MOUTH_Y - 0.5) * s, w: 2.6 * s, h: 6.8 * s,
+    return homes.map(({ x, y }) => ({
+      x: x - 1.3 * s, y: y + (MOUTH_Y - 0.5) * s, w: 2.6 * s, h: (mirrored ? 13.4 : 6.8) * s,
     }));
   }
 
-  /** Begin the animation for a move that has already been applied to `after`. */
-  pour(move: Move, after: Bottle[], onDone: () => void): { delay: number; duration: number } {
-    const from = this.homes[move.from];
-    const to = this.homes[move.to];
-    const mid = this.stage.x + this.stage.w / 2;
-    const dir = Math.abs(from.x - to.x) < 1 ? (to.x > mid ? 1 : -1) : from.x < to.x ? 1 : -1;
-    this.pours.push({ ...move, srcVolume: this.bottles[move.from].length, start: this.now, dir, onDone });
-    this.bottles = after;
-    return { delay: TRAVEL, duration: pourTime(move.count) };
+  /** Begin the animation for a pour; `after` is what each world holds once it lands. */
+  pour(moves: (WorldMove | null)[], after: Bottle[][], onDone: () => void): { delay: number; duration: number } {
+    let duration = 0;
+    moves.forEach((move, w) => {
+      const world = this.worlds[w];
+      if (move) {
+        const from = world.homes[move.from];
+        const to = world.homes[move.to];
+        const mid = this.stage.x + this.stage.w / 2;
+        const dir = Math.abs(from.x - to.x) < 1 ? (to.x > mid ? 1 : -1) : from.x < to.x ? 1 : -1;
+        this.pours.push({
+          ...move, world: w, srcVolume: world.bottles[move.from].length, start: this.now, dir, onDone,
+        });
+        duration = Math.max(duration, pourTime(move.count));
+      }
+      world.bottles = after[w];
+    });
+    return { delay: TRAVEL, duration };
   }
 
   /** Complete running pours at once; with an index, only those that touch that bottle. */
@@ -164,23 +199,33 @@ export class Scene {
   }
 
   isPouringFrom(i: number): boolean { return this.pours.some((p) => p.from === i); }
+  isPouringTo(i: number): boolean { return this.pours.some((p) => p.to === i); }
+  isFusing(i: number): boolean { return this.pours.some((p) => p.to === i && !!p.fuse); }
   get busy(): boolean { return this.pours.length > 0; }
-  shake(i: number): void { if (this.views[i]) this.views[i].shake = 1; }
-
-  celebrate(): void {
-    this.bottles.forEach((b, i) => { if (b.length) this.burst(i, LIQUIDS[b[0]].hex, 16); });
+  shake(i: number, world?: number): void {
+    this.worlds.forEach(({ views }, w) => { if (views[i] && (world ?? w) === w) views[i].shake = 1; });
   }
 
-  private burst(i: number, color: string, n: number): void {
+  /** A puff of the new colour, when a layer changes by itself. */
+  puff(i: number, color: number): void { this.burst(0, i, LIQUIDS[color].hex, 12); }
+
+  celebrate(): void {
+    this.worlds.forEach(({ bottles }, w) => bottles.forEach((b, i) => {
+      if (b.length) this.burst(w, i, LIQUIDS[colorOf(b[0])].hex, 16);
+    }));
+  }
+
+  private burst(w: number, i: number, color: string, n: number): void {
     if (this.reduced.matches) return;
-    const { x, y } = this.homes[i];
+    const { homes, sign } = this.worlds[w];
+    const { x, y } = homes[i];
     for (let k = 0; k < n; k++) {
       const a = -Math.PI / 2 + (Math.random() - 0.5) * 2;
       const v = (3 + Math.random() * 7) * this.s;
       const max = 0.6 + Math.random() * 0.8;
       this.sparks.push({
         x, y: y + MOUTH_Y * this.s, vx: Math.cos(a) * v, vy: Math.sin(a) * v,
-        life: max, max, color: k % 3 ? color : '#ffe2a3', size: 0.03 + Math.random() * 0.06,
+        life: max, max, color: k % 3 ? color : '#ffe2a3', size: 0.03 + Math.random() * 0.06, sign,
       });
     }
   }
@@ -190,11 +235,11 @@ export class Scene {
     const done = this.pours.filter((p) => now - p.start >= TRAVEL + pourTime(p.count) + RETURN);
     if (done.length) {
       this.pours = this.pours.filter((p) => !done.includes(p));
-      done.forEach((p) => { this.views[p.from].lift = 0; this.views[p.from].liftV = 0; p.onDone(); });
+      done.forEach((p) => { const v = this.worlds[p.world].views[p.from]; v.lift = 0; v.liftV = 0; p.onDone(); });
     }
     const k = 1 - Math.exp(-dt * 13);
-    this.views.forEach((v, i) => {
-      const home = this.homes[i];
+    this.worlds.forEach(({ views, homes, bottles }, w) => views.forEach((v, i) => {
+      const home = homes[i];
       if (!home) return;
       v.x = lerp(v.x, home.x, k);
       v.y = lerp(v.y, home.y, k);
@@ -203,17 +248,18 @@ export class Scene {
       v.lift += v.liftV * dt;
       v.slosh *= Math.exp(-dt * 2.6);
       v.shake = Math.max(0, v.shake - dt * 2.8);
+      v.swirl = Math.max(0, v.swirl - dt);
 
-      const corked = isComplete(this.bottles[i] ?? []) && !this.pours.some((p) => p.to === i);
+      const corked = this.isCorked(w, i) && !this.pours.some((p) => p.world === w && p.to === i);
       if (!corked) v.cork = 0;
       else if (v.cork < 1) {
         if (v.cork === 0) {
           this.onCork();
-          this.burst(i, LIQUIDS[this.bottles[i][0]].hex, 14);
+          this.burst(w, i, LIQUIDS[colorOf(bottles[i][0])].hex, 14);
         }
         v.cork = Math.min(1, v.cork + dt * 3.2);
       }
-    });
+    }));
     for (const p of this.sparks) {
       p.life -= dt;
       p.vy += 9 * this.s * dt;
@@ -223,6 +269,8 @@ export class Scene {
     }
     this.sparks = this.sparks.filter((p) => p.life > 0);
   }
+
+  private get thickness(): number { return Math.max(7, this.s * 0.42); }
 
   // ---- Drawing -------------------------------------------------------------
 
@@ -258,7 +306,7 @@ export class Scene {
     g.fillRect(0, 0, w, h);
 
     // Shelves
-    const thick = Math.max(7, s * 0.42);
+    const thick = this.thickness;
     for (const y of this.rowYs) {
       const shade = g.createLinearGradient(0, y + thick, 0, y + thick + s * 1.6);
       shade.addColorStop(0, 'rgba(0,0,0,.5)');
@@ -305,23 +353,42 @@ export class Scene {
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     if (this.candle) this.drawCandle();
 
-    const flying = new Set(this.pours.map((p) => p.from));
-    this.homes.forEach((_, i) => {
-      if (!flying.has(i) && i !== this.selected) this.drawResting(i);
-    });
-    if (this.selected >= 0 && !flying.has(this.selected)) this.drawResting(this.selected);
-    this.pours.forEach((p) => this.drawPour(p));
+    if (this.worlds.length > 1) {
+      g.save();
+      g.scale(1, -1);
+      this.drawWorld(1);
+      g.restore();
+      // A dark, cool sheen keeps the reflection behind the real bottles.
+      for (const y of this.rowYs) {
+        const top = y + this.thickness;
+        const sheen = g.createLinearGradient(0, top, 0, top + 7 * this.s);
+        sheen.addColorStop(0, 'rgba(12,34,38,.12)');
+        sheen.addColorStop(1, 'rgba(8,24,28,.3)');
+        g.fillStyle = sheen;
+        g.fillRect(0, top, this.w, 7 * this.s);
+      }
+    }
+    if (this.worlds.length) this.drawWorld(0);
 
     g.globalCompositeOperation = 'lighter';
     for (const p of this.sparks) {
       g.globalAlpha = clamp01(p.life / p.max) * 0.9;
       g.fillStyle = p.color;
       g.beginPath();
-      g.arc(p.x, p.y, p.size * this.s, 0, TAU);
+      g.arc(p.x, p.y * p.sign, p.size * this.s, 0, TAU);
       g.fill();
     }
     g.globalAlpha = 1;
     g.globalCompositeOperation = 'source-over';
+  }
+
+  private drawWorld(w: number): void {
+    const flying = new Set(this.pours.filter((p) => p.world === w).map((p) => p.from));
+    this.worlds[w].homes.forEach((_, i) => {
+      if (!flying.has(i) && i !== this.selected) this.drawResting(w, i);
+    });
+    if (this.selected >= 0 && !flying.has(this.selected)) this.drawResting(w, this.selected);
+    this.pours.forEach((p) => { if (p.world === w) this.drawPour(p); });
   }
 
   /** Units of a pour that have left the source, and that have landed in the target. */
@@ -332,27 +399,39 @@ export class Scene {
   }
 
   /** What is visibly in a bottle right now, as [colour, volume] from the bottom up. */
-  private contents(i: number): [number, number][] {
+  private contents(w: number, i: number): [number, number][] {
     const runs: [number, number][] = [];
     const add = (c: number, v: number): void => {
       const lastRun = runs[runs.length - 1];
       if (lastRun?.[0] === c) lastRun[1] += v;
       else runs.push([c, v]);
     };
-    for (const c of this.bottles[i] ?? []) add(c, 1);
-    for (const p of this.pours) {
+    const bottle = this.worlds[w].bottles[i] ?? [];
+    const dark = w === 0 ? this.hidden[i] ?? 0 : 0;
+    const pours = this.pours.filter((p) => p.world === w);
+    // A fusion turns the layer it lands on, so the old colour shrinks as the new one grows.
+    const fusing = pours.find((p) => p.to === i && p.fuse);
+    const settled = fusing ? bottle.length - fusing.count * 2 : bottle.length;
+    bottle.slice(0, settled).forEach((u, k) => add(k < dark ? HIDDEN : colorOf(u), 1));
+    if (fusing) {
+      const { landed } = this.progress(fusing);
+      add(fusing.fuse!.base, fusing.count - landed);
+      add(fusing.fuse!.result, landed * 2);
+    }
+    for (const p of pours) {
       const { left, landed } = this.progress(p);
       if (p.from === i) add(p.color, p.count - left);
-      if (p.to === i) add(p.color, landed - p.count);
+      if (p.to === i && !p.fuse) add(p.color, landed - p.count);
     }
     return runs.filter((r) => r[1] > 0.001);
   }
 
-  private drawResting(i: number): void {
-    const v = this.views[i];
+  private drawResting(w: number, i: number): void {
+    const v = this.worlds[w].views[i];
+    if (!v) return;
     const s = this.s;
     const shake = this.reduced.matches ? 0 : Math.sin(v.shake * 26) * v.shake * 0.16 * s;
-    const runs = this.contents(i);
+    const runs = this.contents(w, i);
     const color = runs.length ? LIQUIDS[runs[runs.length - 1][0]].hex : '#cfe6da';
     const y = v.y - v.lift * s;
 
@@ -369,7 +448,7 @@ export class Scene {
     g.restore();
     const halo = Math.max(clamp01(v.lift / 0.55), v.cork * 0.4);
     if (halo > 0.01) this.halo(v.x, y - 2.9 * s, color, halo);
-    this.drawBottle(v.x + shake, y, 0, runs, i, v.cork);
+    this.drawBottle(v.x + shake, y, 0, runs, w, i, v.cork);
   }
 
   private halo(x: number, y: number, color: string, strength: number): void {
@@ -389,8 +468,9 @@ export class Scene {
   private drawPour(p: Pour): void {
     const s = this.s;
     const { t, left, landed } = this.progress(p);
-    const tv = this.views[p.to];
-    const home = this.views[p.from];
+    const { views } = this.worlds[p.world];
+    const tv = views[p.to];
+    const home = views[p.from];
     const lipX = tv.x - p.dir * 0.12 * s;
     const lipY = tv.y - tv.lift * s + (MOUTH_Y - 0.45) * s;
     const pose = (volume: number): [number, number, number] => {
@@ -412,7 +492,7 @@ export class Scene {
       a *= 1 - e;
     }
 
-    const volume = this.contents(p.to).reduce((n, r) => n + r[1], 0);
+    const volume = this.contents(p.world, p.to).reduce((n, r) => n + r[1], 0);
     if (left > 0.001 && landed < p.count - 0.001) {
       const g = this.ctx;
       const surface = tv.y + surfaceLevels([Math.max(0.02, volume)], 0)[0] * s;
@@ -434,13 +514,18 @@ export class Scene {
       line(width, color, 0);
       line(width * 0.28, tint(color, 0.5), -width * 0.16);
       tv.slosh = Math.max(tv.slosh, 0.8);
+      if (p.fuse) {
+        tv.swirl = 1.1;
+        tv.swirlColors = [p.color, p.fuse.base];
+      }
     }
     this.halo(x + Math.sin(a) * 2.9 * s, y - Math.cos(a) * 2.9 * s, LIQUIDS[p.color].hex, 0.35);
-    this.drawBottle(x, y, a, this.contents(p.from), p.from, 0);
+    this.drawBottle(x, y, a, this.contents(p.world, p.from), p.world, p.from, 0);
   }
 
-  private drawBottle(x: number, y: number, tilt: number, runs: [number, number][], seed: number, cork: number): void {
+  private drawBottle(x: number, y: number, tilt: number, runs: [number, number][], w: number, seed: number, cork: number): void {
     const g = this.ctx;
+    const view = this.worlds[w].views[seed];
     const still = this.reduced.matches;
     const t = still ? 0 : this.now;
     g.save();
@@ -468,7 +553,7 @@ export class Scene {
         g.fillStyle = color;
         g.beginPath();
         if (top) {
-          const amp = still ? 0 : 0.018 + 0.09 * (this.views[seed]?.slosh ?? 0);
+          const amp = still ? 0 : 0.018 + 0.09 * view.slosh;
           g.moveTo(-span, ly);
           for (let k = -span; k <= span; k += 0.25) {
             g.lineTo(k, ly + Math.sin(k * 2.4 + t * 5.5 + seed) * amp);
@@ -511,7 +596,21 @@ export class Scene {
             g.fill();
           }
         }
-        if (this.symbols) this.drawGlyphs(runs);
+        if (view.swirl > 0 && !still) {
+          view.swirlColors.forEach((c, k) => {
+            g.strokeStyle = rgba(LIQUIDS[c].hex, Math.min(1, view.swirl) * 0.85);
+            g.lineWidth = 0.16;
+            g.beginPath();
+            for (let q = 0; q <= 1; q += 0.05) {
+              const x = Math.sin(q * 7 + t * 7 + k * Math.PI) * (0.25 + 0.6 * q);
+              const yy = surface + 0.15 + q * 1.7;
+              if (q) g.lineTo(x, yy);
+              else g.moveTo(x, yy);
+            }
+            g.stroke();
+          });
+        }
+        this.drawMarks(w, seed, runs);
       }
 
       // Cylinder shading, over the liquid only
@@ -576,22 +675,54 @@ export class Scene {
     g.restore();
   }
 
-  private drawGlyphs(runs: [number, number][]): void {
+  /** Symbols, question marks and countdowns: whatever is written on each layer. */
+  private drawMarks(w: number, i: number, runs: [number, number][]): void {
     const g = this.ctx;
+    const { bottles, sign } = this.worlds[w];
+    const incoming = this.pours.reduce((n, p) => n + (p.world === w && p.to === i ? p.count : 0), 0);
+    const settled = (bottles[i]?.length ?? 0) - incoming;
     let unit = 0;
     for (const [color, volume] of runs) {
       for (let k = 0; k < Math.round(volume) && unit < GLYPH_YS.length; k++, unit++) {
-        g.save();
-        g.translate(0, GLYPH_YS[unit]);
-        g.scale(0.36, 0.36);
-        g.lineWidth = 0.3;
-        g.lineCap = 'round';
-        g.lineJoin = 'round';
-        g.strokeStyle = GLYPH_INK[color];
-        g.stroke(GLYPHS[color]);
-        g.restore();
+        const u = unit < settled ? bottles[i][unit] : 0;
+        const hot = isHot(u) && color !== HIDDEN;
+        if (this.symbols || color === HIDDEN) {
+          g.save();
+          g.translate(hot ? -0.42 : 0, GLYPH_YS[unit]);
+          // Upright in the reflection too: a flipped triangle would mean another liquid.
+          g.scale(0.36, 0.36 * sign);
+          g.lineWidth = 0.3;
+          g.lineCap = 'round';
+          g.lineJoin = 'round';
+          g.strokeStyle = GLYPH_INK[color];
+          g.stroke(GLYPHS[color]);
+          g.restore();
+        }
+        if (hot) this.drawCountdown(this.symbols ? 0.42 : 0, GLYPH_YS[unit], hotTarget(u), hotAt(u) - this.pourCount);
       }
     }
+  }
+
+  /** A seal in the colour the layer will become, with the pours left until it does. */
+  private drawCountdown(x: number, y: number, target: number, left: number): void {
+    const g = this.ctx;
+    const beat = this.reduced.matches || left > 1 ? 0 : Math.sin(this.now * 9) * 0.03;
+    g.beginPath();
+    g.arc(x, y, 0.47 + beat, 0, TAU);
+    g.fillStyle = LIQUIDS[target].hex;
+    g.fill();
+    g.strokeStyle = 'rgba(20,12,8,.85)';
+    g.lineWidth = 0.09;
+    g.stroke();
+    g.save();
+    g.translate(x, y);
+    g.scale(0.05, 0.05);
+    g.font = "700 14px 'Alegreya Sans', sans-serif";
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillStyle = GLYPH_INK[target];
+    g.fillText(String(Math.max(1, left)), 0, 1);
+    g.restore();
   }
 
   private drawCandle(): void {

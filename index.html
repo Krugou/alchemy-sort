@@ -15,10 +15,11 @@
         <button class="icon" id="prev-level" type="button" aria-label="Previous level">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
         </button>
-        <div class="label">
-          <h1>Alchemy Sort</h1>
-          <p>Level <span id="level">1</span></p>
-        </div>
+        <button class="label" id="choose-mode" type="button" aria-haspopup="dialog" title="Change mode">
+          <span class="mode"><span id="mode-name">Classic</span>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg></span>
+          <span class="number">Level <span id="level">1</span></span>
+        </button>
         <button class="icon" id="next-level" type="button" aria-label="Next unlocked level">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
         </button>
@@ -35,6 +36,7 @@
           </svg>
         </button>
       </div>
+      <div id="recipe" hidden></div>
     </header>
     <main id="stage" aria-label="Potion shelves"></main>
     <footer>
@@ -52,9 +54,17 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h5M9 3v4l-2 2.500V21h7V9.500L12 7V3M18.500 10v6M15.500 13h6" /></svg>
           Add bottle
         </button>
+        <button id="light" type="button" aria-pressed="false" title="See inside a bottle" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c2.500 2.500 3 4 3 5a3 3 0 0 1-6 0c0-1 .5-2.500 3-5zM12 11v2M8.500 13h7v8h-7z" /></svg>
+          <span>Light <span id="light-count">2</span></span>
+        </button>
         <button id="next" type="button">Next level</button>
       </div>
     </footer>
+    <dialog id="modes" aria-labelledby="modes-title">
+      <h1 id="modes-title">Alchemy Sort</h1>
+      <div id="mode-list"></div>
+    </dialog>
     <noscript>Alchemy Sort needs JavaScript to run.</noscript>
     <script type="module" src="/src/main.ts"></script>
   </body>

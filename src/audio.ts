@@ -74,6 +74,19 @@ export class Sound {
   undo(): void { this.tone(620, 0, 0.14, 0.1, 380); }
   addBottle(): void { [784, 1175, 1568].forEach((f, i) => this.glass(f, i * 0.07, 0.09, 0.6)); }
 
+  fuse(delay: number): void {
+    [440, 554, 659, 880].forEach((f, i) => this.tone(f, delay + i * 0.05, 0.5, 0.07, f * 1.5, 'triangle'));
+  }
+  /** A layer turning by itself: a soft falling fizz. */
+  turn(): void {
+    this.tone(900, 0, 0.45, 0.1, 240, 'triangle');
+    this.glass(1480, 0.12, 0.06, 0.5);
+  }
+  light(): void {
+    this.tone(180, 0, 0.3, 0.12, 520, 'triangle');
+    this.glass(1760, 0.14, 0.06, 0.7);
+  }
+
   /** Rushing water whose pitch climbs as the target fills, with glugs on top. */
   pour(delay: number, dur: number, fromFill: number, toFill: number): void {
     if (!this.ctx || this.muted) return;

@@ -5,10 +5,19 @@ A cosy potion-sorting puzzle for the browser. Pour the layered liquids until eve
 **Play: https://krugou.github.io/alchemy-sort/**
 
 - Tap a bottle to pick it up, then tap another to pour. Liquid only goes into an empty bottle or onto the same colour.
-- Levels run from 3 to 12 colours. Each one is checked by a solver, so it can always be finished without help.
+- Tap the level label to switch between five modes. Each keeps its own progress.
+- Classic runs from 3 to 12 colours. Every level in every mode is checked by a solver, so it can always be finished without help.
 - Undo is unlimited, and you can add one extra empty bottle per level.
 - Progress is saved in your browser. Symbols can be shown on the liquids to tell colours apart.
 - Keyboard: Tab and Enter to play, U to undo, Esc to put a bottle down.
+
+## Modes
+
+- **Classic:** sort the liquids until every bottle holds one colour.
+- **Transmutation:** ruby, gold and sky fuse into violet, orange and emerald. Make the bottles on the recipe.
+- **Mirror shelf:** every pour also happens in the reflection, wherever it can. Sort both sides.
+- **Candlelight:** lower layers are dark until uncovered. You can light up two bottles per level.
+- **Volatile:** numbered layers change to the colour of their seal after that many pours.
 
 ## Development
 
