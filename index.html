@@ -12,23 +12,23 @@
     <canvas id="canvas" aria-hidden="true"></canvas>
     <header>
       <div class="shelf-label">
-        <button class="icon" id="prev-level" type="button" aria-label="Previous level">
+        <button class="icon" id="prev-level" type="button" aria-label="Previous level" data-label="prevLevel">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
         </button>
-        <button class="label" id="choose-mode" type="button" aria-haspopup="dialog" title="Change mode">
+        <button class="label" id="choose-mode" type="button" aria-haspopup="dialog" title="Change mode" data-title="changeMode">
           <span class="mode"><span id="mode-name">Classic</span>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg></span>
-          <span class="number">Level <span id="level">1</span></span>
+          <span class="number"><span data-text="level">Level</span> <span id="level">1</span></span>
         </button>
-        <button class="icon" id="next-level" type="button" aria-label="Next unlocked level">
+        <button class="icon" id="next-level" type="button" aria-label="Next unlocked level" data-label="nextLevel">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
         </button>
       </div>
       <div class="settings">
-        <button class="icon" id="symbols" type="button" aria-label="Show symbols on liquids" title="Symbols on liquids" aria-pressed="false">
+        <button class="icon" id="symbols" type="button" aria-label="Show symbols on liquids" title="Show symbols on liquids" data-label="symbols" data-title="symbols" aria-pressed="false">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3.5L13 12H3zM16 21l-5-8.500h10zM17.500 3.500v5M15 6h5" /></svg>
         </button>
-        <button class="icon" id="mute" type="button" aria-label="Mute sound" title="Mute sound" aria-pressed="false">
+        <button class="icon" id="mute" type="button" aria-label="Mute sound" title="Mute sound" data-label="mute" data-title="mute" aria-pressed="false">
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500z" />
             <path class="on" d="M15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a7.800 7.800 0 0 1 0 11" />
@@ -38,32 +38,33 @@
       </div>
       <div id="recipe" hidden></div>
     </header>
-    <main id="stage" aria-label="Potion shelves"></main>
+    <main id="stage" aria-label="Potion shelves" data-label="shelves"></main>
     <footer>
       <p id="message" role="status"></p>
       <div class="controls">
         <button id="undo" type="button">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5L4 9l4 4M4 9h10a5.500 5.500 0 0 1 0 11h-4" /></svg>
-          Undo
+          <span data-text="undo">Undo</span>
         </button>
         <button id="restart" type="button">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.500 12a7.500 7.500 0 1 1-2.200-5.300L20 9.300M20 4.500v4.800h-4.800" /></svg>
-          Restart
+          <span data-text="restart">Restart</span>
         </button>
-        <button id="extra" type="button" title="Once per level">
+        <button id="extra" type="button" title="Once per level" data-title="oncePerLevel">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h5M9 3v4l-2 2.500V21h7V9.500L12 7V3M18.500 10v6M15.500 13h6" /></svg>
-          Add bottle
+          <span data-text="addBottle">Add bottle</span>
         </button>
-        <button id="light" type="button" aria-pressed="false" title="See inside a bottle" hidden>
+        <button id="light" type="button" aria-pressed="false" title="See inside a bottle" data-title="seeInside" hidden>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c2.500 2.500 3 4 3 5a3 3 0 0 1-6 0c0-1 .5-2.500 3-5zM12 11v2M8.500 13h7v8h-7z" /></svg>
-          <span>Light <span id="light-count">2</span></span>
+          <span><span data-text="light">Light</span> <span id="light-count">2</span></span>
         </button>
-        <button id="next" type="button">Next level</button>
+        <button id="next" type="button" data-text="next">Next level</button>
       </div>
     </footer>
     <dialog id="modes" aria-labelledby="modes-title">
       <h1 id="modes-title">Alchemy Sort</h1>
       <div id="mode-list"></div>
+      <div id="languages" role="group" aria-label="Language" data-label="language"></div>
     </dialog>
     <noscript>Alchemy Sort needs JavaScript to run.</noscript>
     <script type="module" src="/src/main.ts"></script>

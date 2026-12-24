@@ -1,3 +1,4 @@
+import { isLang, type Lang, pickLang } from './i18n';
 import { type Mode, MODES } from './modes';
 import type { SavedRun } from './run';
 
@@ -10,6 +11,8 @@ export interface Save {
   mode: Mode;
   muted: boolean;
   symbols: boolean;
+  /** Unset until the player chooses, so the browser's language is followed. */
+  lang?: Lang;
   progress: Record<Mode, Progress>;
 }
 
@@ -57,10 +60,13 @@ export function load(): { save: Save; first: boolean } {
       mode: MODES.includes(raw?.mode) ? raw!.mode : 'classic',
       muted: settings.muted === true,
       symbols: settings.symbols === true,
+      lang: isLang(raw?.lang) ? raw.lang : undefined,
       progress,
     },
   };
 }
+
+export const currentLang = (save: Save): Lang => save.lang ?? pickLang(navigator.languages ?? []);
 
 export function store(save: Save): void {
   try {

@@ -182,7 +182,13 @@ footer { display: grid; justify-items: center; gap: 10px; }
 .won .controls #next { display: flex; }
 .won #message { font: 24px/1.1 'IM Fell English', Georgia, serif; }
 
+#languages { display: flex; justify-content: center; gap: 6px; margin-top: 8px; padding-top: 10px; border-top: 1px solid #8d6b3f55; }
+#languages button { min-height: 44px; padding: 0 16px; border-radius: 4px; }
+#languages [aria-pressed='true'] { font-weight: 700; background: #cfb47c; }
+#languages button:focus-visible { outline-color: #7a4a1c; }
+
 @media (hover: hover) {
+  #languages button:hover:not([aria-pressed='true']) { background: #dcc795; }
   .icon:hover:not(:disabled, [aria-pressed='true']) { background: #ffffff14; }
   #mode-list button:hover:not([aria-current]) { background: #dcc795; }
   .controls button:hover:not(:disabled, #next, [aria-pressed='true']) { background: #452d1c; }
@@ -193,7 +199,8 @@ footer { display: grid; justify-items: center; gap: 10px; }
   .label { min-width: 112px; padding-inline: 10px; }
   .label .number { font-size: 24px; }
   #recipe { gap: 6px; }
-  .controls:has(#light:not([hidden])) button { flex-direction: column; gap: 1px; padding: 5px 4px; font-size: 15px; line-height: 1.1; }
+  /* Four buttons, or longer Finnish words: icons go above the text. */
+  .controls:is(:lang(fi), :has(#light:not([hidden]))) button { flex-direction: column; gap: 1px; padding: 5px 4px; font-size: 15px; line-height: 1.1; }
   .shelf-label { grid-column: 1; margin-left: -8px; }
   .settings { grid-column: 3; }
   .shelf-label .icon { width: 40px; }

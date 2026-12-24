@@ -3,41 +3,14 @@ import '@fontsource/alegreya-sans/latin-500.css';
 import '@fontsource/alegreya-sans/latin-700.css';
 import './style.css';
 import { Sound } from './audio';
+import { type Lang, LANGUAGES, type Text, TEXTS, translatePage } from './i18n';
 import {
   colorOf, hotAt, hotTarget, isFinished, isHot, isWon, type Mode, MODES, RECIPES, solveLevel, usefulSteps,
 } from './modes';
-import { LIQUIDS } from './palette';
+import { HIDDEN, LIQUIDS } from './palette';
 import { Run } from './run';
 import { Scene } from './scene';
-import { load, store } from './storage';
-
-const MODE_TEXT: Record<Mode, { name: string; about: string; tip: string }> = {
-  classic: {
-    name: 'Classic',
-    about: 'Sort the liquids until every bottle holds one colour.',
-    tip: 'Tap a bottle to pick it up',
-  },
-  transmute: {
-    name: 'Transmutation',
-    about: 'Pour ruby, gold and sky onto each other to make new colours, and fill the recipe.',
-    tip: 'Pour ruby onto sky, or sky onto ruby, to make violet',
-  },
-  mirror: {
-    name: 'Mirror shelf',
-    about: 'Every pour also happens in the reflection. Sort both sides.',
-    tip: 'Each pour happens on both sides, wherever it can',
-  },
-  candle: {
-    name: 'Candlelight',
-    about: 'Lower layers stay dark until you uncover them or hold up a light.',
-    tip: 'Uncover the dark layers, or light up a bottle to see inside',
-  },
-  volatile: {
-    name: 'Volatile',
-    about: 'Numbered layers change colour after that many pours.',
-    tip: 'A numbered layer takes the colour of its seal after that many pours',
-  },
-};
+import { currentLang, load, store } from './storage';
 
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 const stage = $('stage');
@@ -58,6 +31,8 @@ const { save, first } = load();
 const sound = new Sound();
 const scene = new Scene($<HTMLCanvasElement>('canvas'));
 
+let lang: Lang = currentLang(save);
+let text: Text = TEXTS[lang];
 let mode: Mode = save.mode;
 let level = save.progress[mode].level;
 let run: Run;
@@ -71,7 +46,6 @@ let bottleButtons: HTMLButtonElement[] = [];
 scene.onCork = () => sound.cork();
 scene.isCorked = (w, i) => isFinished(run.level, run.state, w, i);
 
-const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`;
 const count = (i: number): number => run.bottles[i].length;
 /** Nothing to pour from here: empty or finished, on every side. */
 const isIdle = (i: number): boolean =>
@@ -89,35 +63,34 @@ function persist(): void {
 
 function describe(i: number): string {
   const sides = run.state.worlds.map((bs, w) => {
-    if (!bs[i].length) return 'empty';
+    if (!bs[i].length) return text.empty;
     const layers = bs[i].map((u, k) => {
-      if (w === 0 && k < (run.hidden[i] ?? 0)) return 'unknown';
-      const name = LIQUIDS[colorOf(u)].name;
+      if (w === 0 && k < (run.hidden[i] ?? 0)) return text.colors[HIDDEN];
+      const name = text.colors[colorOf(u)];
       return isHot(u)
-        ? `${name} turning ${LIQUIDS[hotTarget(u)].name} in ${plural(hotAt(u) - run.state.pours, 'pour')}`
+        ? text.turning(name, text.colors[hotTarget(u)], hotAt(u) - run.state.pours)
         : name;
     });
-    return `${layers.reverse().join(', ')}, from the top${isFinished(run.level, run.state, w, i) ? ', finished' : ''}`;
+    const content = text.fromTop(layers.reverse().join(', '));
+    return isFinished(run.level, run.state, w, i) ? `${content}, ${text.finished}` : content;
   });
-  return `Bottle ${i + 1}: ${sides.join('. Reflection: ')}`;
+  return text.bottle(i + 1, sides.map((s, w) => (w ? text.reflection(s) : s)).join('. '));
 }
 
 function prompt(): string {
   const pours = run.state.pours;
-  if (won) return `Sorted in ${plural(pours, 'pour')}`;
-  if (lighting) return 'Tap a bottle to see inside';
+  if (won) return text.won(pours);
+  if (lighting) return text.lightTip;
   const stuck = !usefulSteps(run.level, run.state).length;
   if (stuck || lost) {
-    const what = stuck ? 'No pours left.' : 'This can no longer be finished.';
-    return run.extraUsed ? `${what} Undo a few, or restart.` : `${what} Undo, or add a bottle.`;
+    const what = stuck ? text.noPours : text.lost;
+    return `${what} ${run.extraUsed ? text.undoSome : text.undoOrAdd}`;
   }
   if (level === 1 && !pours) {
-    if (selected < 0) return MODE_TEXT[mode].tip;
-    if (mode === 'classic') return 'Now tap an empty bottle, or one with the same colour on top';
+    if (selected < 0) return text.modes[mode].firstTip;
+    if (mode === 'classic') return text.secondTip;
   }
-  if (pours) return plural(pours, 'pour');
-  if (mode === 'classic') return 'Fill each bottle with one colour';
-  return mode === 'transmute' ? 'Fill every bottle on the recipe' : MODE_TEXT[mode].tip;
+  return pours ? text.pours(pours) : text.modes[mode].tip;
 }
 
 function swatch(color: number): string {
@@ -131,13 +104,13 @@ function renderRecipe(): void {
   if (recipe.hidden) return;
   const goals = [...run.level.goals].map(([color, want]) => {
     const done = run.bottles.filter((b, i) => b[0] === color && !scene.isPouringTo(i) && isFinished(run.level, run.state, 0, i)).length;
-    return `<li class="${done === want ? 'done' : ''}">${swatch(color)}<span>${LIQUIDS[color].name}</span> <b>${done}/${want}</b></li>`;
+    return `<li class="${done === want ? 'done' : ''}">${swatch(color)}<span>${text.colors[color]}</span> <b>${done}/${want}</b></li>`;
   });
   const mixes = RECIPES.map(({ a, b, result }) =>
-    `<li aria-label="${LIQUIDS[a].name} and ${LIQUIDS[b].name} make ${LIQUIDS[result].name}">`
+    `<li aria-label="${text.mix(text.colors[a], text.colors[b], text.colors[result])}">`
     + `${swatch(a)}+${swatch(b)}=${swatch(result)}</li>`);
-  recipe.innerHTML = `<ul class="goals" aria-label="Bottles to make">${goals.join('')}</ul>`
-    + `<ul class="mixes" aria-label="What makes what">${mixes.join('')}</ul>`;
+  recipe.innerHTML = `<ul class="goals" aria-label="${text.goals}">${goals.join('')}</ul>`
+    + `<ul class="mixes" aria-label="${text.mixes}">${mixes.join('')}</ul>`;
 }
 
 function refresh(): void {
@@ -145,7 +118,7 @@ function refresh(): void {
   scene.hidden = run.hidden;
   scene.pourCount = run.state.pours;
   $('level').textContent = String(level);
-  $('mode-name').textContent = MODE_TEXT[mode].name;
+  $('mode-name').textContent = text.modes[mode].name;
   document.body.classList.toggle('won', won);
   document.body.classList.toggle('lighting', lighting);
   undoBtn.disabled = won || !run.canUndo;
@@ -164,8 +137,8 @@ function refresh(): void {
     b.setAttribute('aria-pressed', String(i === selected));
   });
   renderRecipe();
-  const text = prompt();
-  if (message.textContent !== text) message.textContent = text;
+  const line = prompt();
+  if (message.textContent !== line) message.textContent = line;
 }
 
 function relayout(glide = false): void {
@@ -359,13 +332,18 @@ symbolsBtn.addEventListener('click', () => {
   refresh();
 });
 
-function showModes(): void {
-  const list = $('mode-list');
-  list.replaceChildren(...MODES.map((m) => {
+function setLang(next: Lang): void {
+  lang = next;
+  text = TEXTS[lang];
+  translatePage(lang);
+}
+
+function renderModes(): void {
+  $('mode-list').replaceChildren(...MODES.map((m) => {
     const b = document.createElement('button');
     b.type = 'button';
-    b.innerHTML = `<strong>${MODE_TEXT[m].name}</strong><span class="at">Level ${save.progress[m].level}</span>`
-      + `<span class="about">${MODE_TEXT[m].about}</span>`;
+    b.innerHTML = `<strong>${text.modes[m].name}</strong><span class="at">${text.page.level} ${save.progress[m].level}</span>`
+      + `<span class="about">${text.modes[m].about}</span>`;
     if (m === mode) b.setAttribute('aria-current', 'true');
     b.addEventListener('click', () => {
       sound.unlock();
@@ -375,6 +353,26 @@ function showModes(): void {
     });
     return b;
   }));
+  $('languages').replaceChildren(...(Object.keys(LANGUAGES) as Lang[]).map((l) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.lang = l;
+    b.textContent = LANGUAGES[l];
+    b.setAttribute('aria-pressed', String(l === lang));
+    b.addEventListener('click', () => {
+      save.lang = l;
+      setLang(l);
+      persist();
+      refresh();
+      renderModes();
+      $('languages').querySelector<HTMLElement>(`[lang=${l}]`)?.focus();
+    });
+    return b;
+  }));
+}
+
+function showModes(): void {
+  renderModes();
   modesDialog.showModal();
 }
 $('choose-mode').addEventListener('click', showModes);
@@ -394,6 +392,7 @@ window.addEventListener('keydown', (e) => {
 
 sound.setMuted(save.muted);
 scene.symbols = save.symbols;
+setLang(lang);
 openMode(mode);
 new ResizeObserver(() => relayout()).observe(stage);
 window.addEventListener('resize', () => relayout());
