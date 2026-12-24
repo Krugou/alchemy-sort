@@ -1,0 +1,112 @@
+/** All sounds are synthesised; there are no audio files. */
+export class Sound {
+  private ctx: AudioContext | null = null;
+  private out!: GainNode;
+  private noise!: AudioBuffer;
+  muted = false;
+
+  /** Browsers only allow audio after a gesture, so this is called from input handlers. */
+  unlock(): void {
+    if (!this.ctx) {
+      if (typeof AudioContext === 'undefined') return;
+      const ctx = new AudioContext();
+      this.ctx = ctx;
+      this.out = ctx.createGain();
+      this.out.gain.value = this.muted ? 0 : 0.8;
+      const limiter = ctx.createDynamicsCompressor();
+      this.out.connect(limiter).connect(ctx.destination);
+
+      // A short room reverb, so the sounds sit in a small stone workshop.
+      const len = Math.floor(ctx.sampleRate * 0.9);
+      const impulse = ctx.createBuffer(2, len, ctx.sampleRate);
+      for (let ch = 0; ch < 2; ch++) {
+        const d = impulse.getChannelData(ch);
+        for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 3.5;
+      }
+      const reverb = ctx.createConvolver();
+      reverb.buffer = impulse;
+      const wet = ctx.createGain();
+      wet.gain.value = 0.22;
+      this.out.connect(reverb).connect(wet).connect(limiter);
+
+      this.noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+      const n = this.noise.getChannelData(0);
+      for (let i = 0; i < n.length; i++) n[i] = Math.random() * 2 - 1;
+    }
+    if (this.ctx.state === 'suspended') void this.ctx.resume();
+  }
+
+  setMuted(m: boolean): void {
+    this.muted = m;
+    if (this.ctx) this.out.gain.setTargetAtTime(m ? 0 : 0.8, this.ctx.currentTime, 0.02);
+  }
+
+  private tone(freq: number, delay: number, dur: number, vol: number, endFreq = freq, type: OscillatorType = 'sine'): void {
+    if (!this.ctx || this.muted) return;
+    const t = this.ctx.currentTime + delay;
+    const o = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(freq, t);
+    if (endFreq !== freq) o.frequency.exponentialRampToValueAtTime(endFreq, t + dur);
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(vol, t + 0.004);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g).connect(this.out);
+    o.start(t);
+    o.stop(t + dur + 0.02);
+  }
+
+  /** Struck glass: a few inharmonic partials that die away at different speeds. */
+  private glass(freq: number, delay: number, vol: number, dur = 0.5): void {
+    this.tone(freq, delay, dur, vol);
+    this.tone(freq * 2.76, delay, dur * 0.5, vol * 0.4);
+    this.tone(freq * 5.4, delay, dur * 0.22, vol * 0.2);
+  }
+
+  /** Emptier bottles ring lower. */
+  select(fill: number): void { this.glass(1150 + fill * 170, 0, 0.1); }
+  deselect(): void { this.glass(880, 0, 0.06, 0.3); }
+  reject(): void {
+    this.tone(190, 0, 0.13, 0.22, 120, 'triangle');
+    this.tone(170, 0.1, 0.15, 0.18, 100, 'triangle');
+  }
+  undo(): void { this.tone(620, 0, 0.14, 0.1, 380); }
+  addBottle(): void { [784, 1175, 1568].forEach((f, i) => this.glass(f, i * 0.07, 0.09, 0.6)); }
+
+  /** Rushing water whose pitch climbs as the target fills, with glugs on top. */
+  pour(delay: number, dur: number, fromFill: number, toFill: number): void {
+    if (!this.ctx || this.muted) return;
+    const t = this.ctx.currentTime + delay;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noise;
+    src.loop = true;
+    const f = this.ctx.createBiquadFilter();
+    f.type = 'bandpass';
+    f.Q.value = 2.2;
+    f.frequency.setValueAtTime(480 + fromFill * 200, t);
+    f.frequency.linearRampToValueAtTime(480 + toFill * 260, t + dur);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(0.17, t + 0.06);
+    g.gain.setValueAtTime(0.17, t + Math.max(0.07, dur - 0.08));
+    g.gain.linearRampToValueAtTime(0, t + dur + 0.05);
+    src.connect(f).connect(g).connect(this.out);
+    src.start(t, Math.random() * 0.5);
+    src.stop(t + dur + 0.1);
+    for (let at = 0.03; at < dur; at += 0.05 + Math.random() * 0.06) {
+      const base = 300 + (fromFill + (toFill - fromFill) * (at / dur)) * 110 + Math.random() * 120;
+      this.tone(base, delay + at, 0.07, 0.07, base * 1.7);
+    }
+  }
+
+  cork(): void {
+    this.tone(260, 0, 0.1, 0.35, 90);
+    [1319, 1976, 2637].forEach((f, i) => this.glass(f, 0.06 + i * 0.06, 0.06, 0.8));
+  }
+
+  win(): void {
+    [523, 659, 784, 988, 1175, 1568].forEach((f, i) => this.glass(f, i * 0.1, 0.12, 1.3));
+    [262, 392].forEach((f) => this.tone(f, 0.5, 1.8, 0.09, f, 'triangle'));
+  }
+}
