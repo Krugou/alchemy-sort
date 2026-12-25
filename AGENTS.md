@@ -19,6 +19,7 @@ Alchemy Sort is a potion-sorting puzzle in TypeScript, Vite and Canvas 2D, with 
 | `src/scene.ts` | Canvas layout, animation and drawing |
 | `src/i18n.ts` | All text, in English and Finnish |
 | `src/audio.ts` | Synthesised Web Audio sound effects |
+| `src/music.ts` | The background music: the written score and its synthesised instruments |
 | `src/storage.ts` | Loading, validating and saving progress |
 | `src/main.ts` | Game state, input and page controls |
 
@@ -28,5 +29,5 @@ Alchemy Sort is a potion-sorting puzzle in TypeScript, Vite and Canvas 2D, with 
 - Every mode goes through `step` in `src/modes.ts`, for both the player and the solver. Never add a rule to only one of them.
 - Keep `base: './'` in `vite.config.ts`, or assets will break under the Pages sub-path.
 - All text the player sees or a screen reader speaks lives in `src/i18n.ts`, in every language. Never hard-code it elsewhere; fixed text in `index.html` uses `data-text`, `data-label` and `data-title`.
-- No external audio, image or font requests. Sounds are synthesised and fonts are bundled.
+- No external audio, image or font requests. Sounds and music are synthesised and fonts are bundled.
 - Each bottle on the canvas has a transparent `<button>` over it for touch, keyboard and screen readers. Keep them aligned and labelled.

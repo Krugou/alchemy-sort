@@ -1,9 +1,13 @@
+import { Music } from './music';
+
 /** All sounds are synthesised; there are no audio files. */
 export class Sound {
   private ctx: AudioContext | null = null;
   private out!: GainNode;
   private noise!: AudioBuffer;
+  private score!: Music;
   muted = false;
+  music = true;
 
   /** Browsers only allow audio after a gesture, so this is called from input handlers. */
   unlock(): void {
@@ -32,13 +36,27 @@ export class Sound {
       this.noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
       const n = this.noise.getChannelData(0);
       for (let i = 0; i < n.length; i++) n[i] = Math.random() * 2 - 1;
+
+      this.score = new Music(ctx);
+      // Nothing should keep playing from a tab or phone that has been put away.
+      document.addEventListener('visibilitychange', () => {
+        void (document.hidden ? ctx.suspend() : ctx.resume());
+      });
     }
-    if (this.ctx.state === 'suspended') void this.ctx.resume();
+    if (this.ctx.state !== 'running') void this.ctx.resume();
+    this.score.play(this.music && !this.muted);
   }
 
   setMuted(m: boolean): void {
     this.muted = m;
     if (this.ctx) this.out.gain.setTargetAtTime(m ? 0 : 0.8, this.ctx.currentTime, 0.02);
+    this.setMusic(this.music);
+  }
+
+  /** Muting silences the music too, without forgetting that it was on. */
+  setMusic(on: boolean): void {
+    this.music = on;
+    if (this.ctx) this.score.play(on && !this.muted);
   }
 
   private tone(freq: number, delay: number, dur: number, vol: number, endFreq = freq, type: OscillatorType = 'sine'): void {

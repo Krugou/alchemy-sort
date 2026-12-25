@@ -24,6 +24,7 @@ const nextBtn = $<HTMLButtonElement>('next');
 const prevLevel = $<HTMLButtonElement>('prev-level');
 const nextLevel = $<HTMLButtonElement>('next-level');
 const muteBtn = $<HTMLButtonElement>('mute');
+const musicBtn = $<HTMLButtonElement>('music');
 const symbolsBtn = $<HTMLButtonElement>('symbols');
 const modesDialog = $<HTMLDialogElement>('modes');
 
@@ -131,6 +132,7 @@ function refresh(): void {
   prevLevel.disabled = level <= 1;
   nextLevel.disabled = level >= save.progress[mode].unlocked;
   muteBtn.setAttribute('aria-pressed', String(save.muted));
+  musicBtn.setAttribute('aria-pressed', String(save.music && !save.muted));
   symbolsBtn.setAttribute('aria-pressed', String(save.symbols));
   bottleButtons.forEach((b, i) => {
     b.setAttribute('aria-label', describe(i));
@@ -190,7 +192,6 @@ function checkLost(): void {
 }
 
 function tap(i: number): void {
-  sound.unlock();
   if (won) return;
   if (lighting) {
     if (run.peek(i)) {
@@ -274,7 +275,6 @@ function checkWin(): void {
 
 function undo(): void {
   if (undoBtn.disabled) return;
-  sound.unlock();
   // Take the move back first, so that landing a last pour cannot count as a win.
   run.undo();
   selected = -1;
@@ -289,12 +289,10 @@ function undo(): void {
 
 undoBtn.addEventListener('click', undo);
 restartBtn.addEventListener('click', () => {
-  sound.unlock();
   sound.undo();
   openLevel(mode, level);
 });
 extraBtn.addEventListener('click', () => {
-  sound.unlock();
   scene.finishPours();
   if (won) return;
   run.addBottle();
@@ -306,12 +304,11 @@ extraBtn.addEventListener('click', () => {
   refresh();
 });
 lightBtn.addEventListener('click', () => {
-  sound.unlock();
   lighting = !lighting;
   selected = -1;
   refresh();
 });
-const goTo = (n: number): void => { sound.unlock(); openLevel(mode, n); };
+const goTo = (n: number): void => openLevel(mode, n);
 nextBtn.addEventListener('click', () => {
   goTo(level + 1);
   bottleButtons[0]?.focus({ preventScroll: true });
@@ -319,10 +316,18 @@ nextBtn.addEventListener('click', () => {
 prevLevel.addEventListener('click', () => goTo(level - 1));
 nextLevel.addEventListener('click', () => goTo(level + 1));
 muteBtn.addEventListener('click', () => {
-  sound.unlock();
   save.muted = !save.muted;
   sound.setMuted(save.muted);
   if (!save.muted) sound.select(2);
+  persist();
+  refresh();
+});
+musicBtn.addEventListener('click', () => {
+  // Asking for music while everything is muted turns the sound back on as well.
+  save.music = save.muted || !save.music;
+  save.muted = false;
+  sound.setMuted(false);
+  sound.setMusic(save.music);
   persist();
   refresh();
 });
@@ -346,7 +351,6 @@ function renderModes(): void {
       + `<span class="about">${text.modes[m].about}</span>`;
     if (m === mode) b.setAttribute('aria-current', 'true');
     b.addEventListener('click', () => {
-      sound.unlock();
       modesDialog.close();
       if (m !== mode) openMode(m);
       sound.select(3);
@@ -390,7 +394,10 @@ window.addEventListener('keydown', (e) => {
   }
 });
 
+// Browsers allow audio only after a click or key press; this runs before the buttons' own handlers.
+for (const type of ['click', 'keydown']) window.addEventListener(type, () => sound.unlock(), true);
 sound.setMuted(save.muted);
+sound.setMusic(save.music);
 scene.symbols = save.symbols;
 setLang(lang);
 openMode(mode);

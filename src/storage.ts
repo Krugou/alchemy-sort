@@ -10,6 +10,7 @@ export interface Progress { level: number; unlocked: number; run: SavedRun | nul
 export interface Save {
   mode: Mode;
   muted: boolean;
+  music: boolean;
   symbols: boolean;
   /** Unset until the player chooses, so the browser's language is followed. */
   lang?: Lang;
@@ -59,6 +60,7 @@ export function load(): { save: Save; first: boolean } {
     save: {
       mode: MODES.includes(raw?.mode) ? raw!.mode : 'classic',
       muted: settings.muted === true,
+      music: settings.music !== false,
       symbols: settings.symbols === true,
       lang: isLang(raw?.lang) ? raw.lang : undefined,
       progress,

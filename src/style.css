@@ -145,6 +145,8 @@ dialog h1 { margin: 0 0 8px; font-size: 32px; line-height: 1.1; text-align: cent
 #mute .off, #mute[aria-pressed='true'] .on { display: none; }
 #mute[aria-pressed='true'] .off { display: inline; }
 #mute[aria-pressed='true'] { color: var(--muted); }
+#music[aria-pressed='true'] .off { display: none; }
+#music[aria-pressed='false'] { color: var(--muted); }
 #symbols[aria-pressed='true'] { color: var(--ink); background: var(--brass); }
 
 #stage { margin: 8px 0 4px; min-height: 0; }
@@ -189,7 +191,7 @@ footer { display: grid; justify-items: center; gap: 10px; }
 
 @media (hover: hover) {
   #languages button:hover:not([aria-pressed='true']) { background: #dcc795; }
-  .icon:hover:not(:disabled, [aria-pressed='true']) { background: #ffffff14; }
+  .icon:hover:not(:disabled, #symbols[aria-pressed='true']) { background: #ffffff14; }
   #mode-list button:hover:not([aria-current]) { background: #dcc795; }
   .controls button:hover:not(:disabled, #next, [aria-pressed='true']) { background: #452d1c; }
   .controls #next:hover { background: #ebbd72; }
@@ -203,9 +205,14 @@ footer { display: grid; justify-items: center; gap: 10px; }
   .controls:is(:lang(fi), :has(#light:not([hidden]))) button { flex-direction: column; gap: 1px; padding: 5px 4px; font-size: 15px; line-height: 1.1; }
   .shelf-label { grid-column: 1; margin-left: -8px; }
   .settings { grid-column: 3; }
+  .settings .icon { width: 38px; }
   .shelf-label .icon { width: 40px; }
   .controls { width: 100%; gap: 6px; }
   .controls button { flex: 1 1 auto; padding: 0 8px; gap: 6px; }
+}
+
+@media (max-width: 350px) {
+  .settings .icon, .shelf-label .icon { width: 33px; }
 }
 
 /* Phones held sideways: the controls move beside the shelves. */
