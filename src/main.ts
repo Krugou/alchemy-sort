@@ -167,6 +167,7 @@ function openLevel(nextMode: Mode, n: number, saved?: Run | null): void {
   // Land any running pour while its own level is still current.
   if (run) scene.finishPours();
   mode = nextMode;
+  sound.setMode(mode);
   level = n;
   run = saved ?? new Run(mode, n);
   selected = -1;

@@ -1,3 +1,4 @@
+import type { Mode } from './modes';
 import { Music } from './music';
 
 /** All sounds are synthesised; there are no audio files. */
@@ -6,6 +7,7 @@ export class Sound {
   private out!: GainNode;
   private noise!: AudioBuffer;
   private score!: Music;
+  private mode: Mode = 'classic';
   muted = false;
   music = true;
 
@@ -38,6 +40,7 @@ export class Sound {
       for (let i = 0; i < n.length; i++) n[i] = Math.random() * 2 - 1;
 
       this.score = new Music(ctx);
+      this.score.setMode(this.mode);
       // Nothing should keep playing from a tab or phone that has been put away.
       document.addEventListener('visibilitychange', () => {
         void (document.hidden ? ctx.suspend() : ctx.resume());
@@ -57,6 +60,12 @@ export class Sound {
   setMusic(on: boolean): void {
     this.music = on;
     if (this.ctx) this.score.play(on && !this.muted);
+  }
+
+  /** Each mode has its own music. */
+  setMode(mode: Mode): void {
+    this.mode = mode;
+    if (this.ctx) this.score.setMode(mode);
   }
 
   private tone(freq: number, delay: number, dur: number, vol: number, endFreq = freq, type: OscillatorType = 'sine'): void {
