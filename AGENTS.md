@@ -27,6 +27,8 @@ Alchemy Sort is a potion-sorting puzzle in TypeScript, Vite and Canvas 2D, with 
 
 - `generateLevel` and `makeLevel` may only return a deal the solver has finished, and must give the same deal for the same mode and level number. Changing it alters levels for existing players; saved runs that can no longer be replayed are discarded.
 - Every mode goes through `step` in `src/modes.ts`, for both the player and the solver. Never add a rule to only one of them.
+- Add new modes at the end of `MODES`: the position seeds the levels.
+- In Frost, neighbours are bottles next to each other in the list. The scene lays the shelves out as a winding line so that they also stand side by side; keep it that way.
 - Keep `base: './'` in `vite.config.ts`, or assets will break under the Pages sub-path.
 - All text the player sees or a screen reader speaks lives in `src/i18n.ts`, in every language. Never hard-code it elsewhere; fixed text in `index.html` uses `data-text`, `data-label` and `data-title`.
 - No external audio, image or font requests. Sounds and music are synthesised and fonts are bundled.

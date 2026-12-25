@@ -26,6 +26,8 @@ export const LIQUIDS: Liquid[] = [
   // Not a liquid: how a layer looks while it is still in the dark.
   { hex: '#2c3a36', glyph: 'M-.5 -.45A.5 .5 0 1 1 .15 .02Q0 .12 0 .38M0 .85V.86' },
 ];
+/** White enough to stand for steam. */
+export const PEARL = 8;
 export const HIDDEN = LIQUIDS.length - 1;
 
 export const rgba = (hex: string, a: number): string => {

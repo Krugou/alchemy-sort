@@ -5,9 +5,9 @@ import './style.css';
 import { Sound } from './audio';
 import { type Lang, LANGUAGES, type Text, TEXTS, translatePage } from './i18n';
 import {
-  colorOf, hotAt, hotTarget, isFinished, isHot, isWon, type Mode, MODES, RECIPES, solveLevel, usefulSteps,
+  canPourFrom, cardOf, colorOf, hotAt, hotTarget, isFinished, isFrozen, isHot, isWon, type Mode, MODES, RECIPES, solveLevel, usefulSteps,
 } from './modes';
-import { HIDDEN, LIQUIDS } from './palette';
+import { HIDDEN, LIQUIDS, PEARL } from './palette';
 import { Run } from './run';
 import { Scene } from './scene';
 import { currentLang, load, store } from './storage';
@@ -48,9 +48,8 @@ scene.onCork = () => sound.cork();
 scene.isCorked = (w, i) => isFinished(run.level, run.state, w, i);
 
 const count = (i: number): number => run.bottles[i].length;
-/** Nothing to pour from here: empty or finished, on every side. */
-const isIdle = (i: number): boolean =>
-  run.state.worlds.every((bs, w) => !bs[i].length || isFinished(run.level, run.state, w, i));
+/** Nothing to pour from here: empty, finished or frozen, on every side. */
+const isIdle = (i: number): boolean => !canPourFrom(run.level, run.state, i);
 
 function persist(): void {
   const p = save.progress[mode];
@@ -68,6 +67,7 @@ function describe(i: number): string {
     const layers = bs[i].map((u, k) => {
       if (w === 0 && k < (run.hidden[i] ?? 0)) return text.colors[HIDDEN];
       const name = text.colors[colorOf(u)];
+      if (isFrozen(u)) return text.frozen(name);
       return isHot(u)
         ? text.turning(name, text.colors[hotTarget(u)], hotAt(u) - run.state.pours)
         : name;
@@ -75,13 +75,16 @@ function describe(i: number): string {
     const content = text.fromTop(layers.reverse().join(', '));
     return isFinished(run.level, run.state, w, i) ? `${content}, ${text.finished}` : content;
   });
-  return text.bottle(i + 1, sides.map((s, w) => (w ? text.reflection(s) : s)).join('. '));
+  if (run.level.taps.includes(i)) sides.push(text.tube);
+  return text.bottle(i + 1, sides.map((s, w) => (w && mode === 'mirror' ? text.reflection(s) : s)).join('. '));
 }
 
 function prompt(): string {
   const pours = run.state.pours;
   if (won) return text.won(pours);
   if (lighting) return text.lightTip;
+  // The winning pour may still be in the air.
+  if (isWon(run.level, run.state)) return text.pours(pours);
   const stuck = !usefulSteps(run.level, run.state).length;
   if (stuck || lost) {
     const what = stuck ? text.noPours : text.lost;
@@ -100,9 +103,32 @@ function swatch(color: number): string {
   return `<svg class="swatch" viewBox="-1.1 -1.1 2.2 2.2" aria-hidden="true"><circle r="1" fill="${hex}" />${mark}</svg>`;
 }
 
+/** A small picture of the bottle to build. */
+function cardPicture(card: number[]): string {
+  const layers = card.map((c, k) => {
+    const y = 36 - 12 * k;
+    const mark = save.symbols ? `<path d="${LIQUIDS[c].glyph}" transform="translate(12 ${y + 6}) scale(4)" />` : '';
+    return `<rect y="${y}" width="24" height="12.3" fill="${LIQUIDS[c].hex}" />${mark}`;
+  });
+  return `<svg viewBox="0 0 24 48" aria-hidden="true">${layers.join('')}</svg>`;
+}
+
+function renderCards(): void {
+  const made = run.bottles.map((_, i) => (scene.isPouringTo(i) ? -1 : cardOf(run.level, run.bottles, i)));
+  const items = run.level.cards.map((card, k) => {
+    const label = text.card(card.map((c) => text.colors[c]).join(', '), made.includes(k));
+    return `<li role="img" aria-label="${label}" class="${made.includes(k) ? 'done' : ''}">${cardPicture(card)}</li>`;
+  });
+  recipe.innerHTML = `<ul class="cards" aria-label="${text.goals}">${items.join('')}</ul>`;
+}
+
 function renderRecipe(): void {
-  recipe.hidden = mode !== 'transmute';
+  recipe.hidden = mode !== 'transmute' && mode !== 'layered';
   if (recipe.hidden) return;
+  if (mode === 'layered') {
+    renderCards();
+    return;
+  }
   const goals = [...run.level.goals].map(([color, want]) => {
     const done = run.bottles.filter((b, i) => b[0] === color && !scene.isPouringTo(i) && isFinished(run.level, run.state, 0, i)).length;
     return `<li class="${done === want ? 'done' : ''}">${swatch(color)}<span>${text.colors[color]}</span> <b>${done}/${want}</b></li>`;
@@ -173,9 +199,12 @@ function openLevel(nextMode: Mode, n: number, saved?: Run | null): void {
   selected = -1;
   lighting = false;
   won = false;
+  scene.taps = run.level.taps;
+  scene.piped = mode === 'frost';
   scene.setBottles(run.state.worlds, true);
   checkLost();
   persist();
+  renderRecipe();
   relayout();
   refresh();
 }
@@ -187,7 +216,7 @@ function openMode(m: Mode): void {
 
 function checkLost(): void {
   lost = false;
-  if (mode !== 'transmute' && mode !== 'volatile') return;
+  if (mode === 'classic' || mode === 'mirror' || mode === 'candle') return;
   const { path, exhausted } = solveLevel(run.level, run.state, 2000);
   lost = !path && exhausted;
 }
@@ -239,10 +268,11 @@ function tap(i: number): void {
       if (s.changed.length) {
         setTimeout(() => {
           if (at !== run) return;
-          sound.turn();
+          if (mode === 'frost') sound.thaw();
+          else sound.turn();
           s.changed.forEach((b) => {
             const top = run.bottles[b]?.at(-1);
-            if (top !== undefined) scene.puff(b, colorOf(top));
+            if (top !== undefined) scene.puff(b, mode === 'frost' ? PEARL : colorOf(top));
           });
         }, (delay + duration) * 1000);
       }
@@ -348,8 +378,8 @@ function renderModes(): void {
   $('mode-list').replaceChildren(...MODES.map((m) => {
     const b = document.createElement('button');
     b.type = 'button';
-    b.innerHTML = `<strong>${text.modes[m].name}</strong><span class="at">${text.page.level} ${save.progress[m].level}</span>`
-      + `<span class="about">${text.modes[m].about}</span>`;
+    b.innerHTML = `<strong>${text.modes[m].name}</strong><span class="about">${text.modes[m].about}</span>`
+      + `<span class="at">${text.page.level} ${save.progress[m].level}</span>`;
     if (m === mode) b.setAttribute('aria-current', 'true');
     b.addEventListener('click', () => {
       modesDialog.close();

@@ -24,8 +24,9 @@ describe.each(MODES)('music for %s', (mode) => {
     for (const { notes } of bars) {
       const bass = notes.find((n) => n.voice === 'harp')!.pitch;
       const chord = Object.values(CHORDS).find((c) => c[0] === bass)!.map((p) => p % 12);
-      const first = notes.find((n) => n.at === 0 && (n.voice === 'box' || n.voice === 'flute'));
-      if (first) expect(chord).toContain(first.pitch % 12);
+      for (const n of notes.filter((x) => x.at === 0 && (x.voice === 'box' || x.voice === 'flute'))) {
+        expect(chord).toContain(n.pitch % 12);
+      }
     }
   });
 

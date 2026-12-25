@@ -1,5 +1,5 @@
 import type { Bottle } from './engine';
-import { colorOf, hotAt, hotTarget, isHot, type WorldMove } from './modes';
+import { colorOf, hotAt, hotTarget, isFrozen, isHot, type WorldMove } from './modes';
 import {
   HALF_WIDTH, interiorPath, MOUTH_Y, NECK, rotate, spillTilt, surfaceLevels,
 } from './glass';
@@ -41,6 +41,9 @@ const ROW_UNITS = 7.5;
 const MIRROR_ROW_UNITS = 14.4;
 const TRAVEL = 0.27;
 const RETURN = 0.3;
+/** How far to the side of its target a bottle pouring through its tube stands, and how far above. */
+const REACH = 1.95;
+const RAISE = 1.5;
 const TAU = Math.PI * 2;
 
 const clamp01 = (v: number): number => Math.max(0, Math.min(1, v));
@@ -70,6 +73,10 @@ export class Scene {
   symbols = false;
   /** Units in the dark, counted from the bottom of each bottle. */
   hidden: number[] = [];
+  /** Bottles with a tube that pours their bottom layer. */
+  taps: number[] = [];
+  /** Lay the shelves out as one winding line, joined by a copper pipe, so that neighbours always stand side by side. */
+  piped = false;
   /** Pours made so far, for the countdown on volatile layers. */
   pourCount = 0;
   isCorked: (world: number, i: number) => boolean = () => false;
@@ -145,7 +152,8 @@ export class Scene {
       this.rowYs.push(y);
       const pitch = Math.min(stage.w / inRow, PITCH * s * 1.12);
       widest = Math.max(widest, pitch * inRow);
-      for (let c = 0; c < inRow; c++) {
+      for (let k = 0; k < inRow; k++) {
+        const c = this.piped && r % 2 ? inRow - 1 - k : k;
         homes.push({ x: stage.x + stage.w / 2 + (c - (inRow - 1) / 2) * pitch, y });
       }
     }
@@ -165,6 +173,7 @@ export class Scene {
       ? { x: stage.x + stage.w - Math.min(margin / 2, 170), y: shelf, s: Math.min(s, 30) }
       : null;
     this.paintBackground(margin > 130 ? stage.x + Math.min(margin / 2, 170) : null);
+    if (this.piped) this.paintPipe(homes);
 
     return homes.map(({ x, y }) => ({
       x: x - 1.3 * s, y: y + (MOUTH_Y - 0.5) * s, w: 2.6 * s, h: (mirrored ? 13.4 : 6.8) * s,
@@ -180,7 +189,12 @@ export class Scene {
         const from = world.homes[move.from];
         const to = world.homes[move.to];
         const mid = this.stage.x + this.stage.w / 2;
-        const dir = Math.abs(from.x - to.x) < 1 ? (to.x > mid ? 1 : -1) : from.x < to.x ? 1 : -1;
+        let dir: 1 | -1 = Math.abs(from.x - to.x) < 1 ? (to.x > mid ? 1 : -1) : from.x < to.x ? 1 : -1;
+        if (move.siphon) {
+          // Stand on the other side rather than off the edge of the shelf.
+          const x = to.x - dir * REACH * this.s;
+          if (x < this.stage.x + this.s || x > this.stage.x + this.stage.w - this.s) dir = dir === 1 ? -1 : 1;
+        }
         this.pours.push({
           ...move, world: w, srcVolume: world.bottles[move.from].length, start: this.now, dir, onDone,
         });
@@ -345,6 +359,35 @@ export class Scene {
     }
   }
 
+  /** The heat pipe in frost mode: along every shelf, and down the side to the next one. */
+  private paintPipe(homes: Home[]): void {
+    const g = this.bg.getContext('2d')!;
+    const s = this.s;
+    const dy = this.thickness * 0.5;
+    g.lineJoin = 'round';
+    g.lineCap = 'round';
+    g.beginPath();
+    homes.forEach(({ x, y }, i) => {
+      const before = homes[i - 1];
+      if (!before) g.moveTo(x, y + dy);
+      else if (before.y !== y) {
+        const side = before.x > this.stage.x + this.stage.w / 2 ? 1 : -1;
+        const bend = (side === 1 ? Math.max(before.x, x) : Math.min(before.x, x)) + side * 1.36 * s;
+        g.lineTo(bend, before.y + dy);
+        g.lineTo(bend, y + dy);
+        g.lineTo(x, y + dy);
+      } else g.lineTo(x, y + dy);
+    });
+    for (const [width, color] of [[0.3, '#3a1c0f'], [0.22, '#b8683a'], [0.07, '#f0b083']] as const) {
+      g.lineWidth = width * s;
+      g.strokeStyle = color;
+      g.stroke();
+    }
+    // A joint under every bottle.
+    g.fillStyle = '#d98a55';
+    for (const { x, y } of homes) g.fillRect(x - 0.32 * s, y + dy - 0.17 * s, 0.64 * s, 0.34 * s);
+  }
+
   private draw(): void {
     const g = this.ctx;
     g.setTransform(1, 0, 0, 1, 0, 0);
@@ -420,7 +463,8 @@ export class Scene {
     }
     for (const p of pours) {
       const { left, landed } = this.progress(p);
-      if (p.from === i) add(p.color, p.count - left);
+      if (p.from === i && p.siphon) runs.unshift([p.color, p.count - left]);
+      else if (p.from === i) add(p.color, p.count - left);
       if (p.to === i && !p.fuse) add(p.color, landed - p.count);
     }
     return runs.filter((r) => r[1] > 0.001);
@@ -471,25 +515,30 @@ export class Scene {
     const { views } = this.worlds[p.world];
     const tv = views[p.to];
     const home = views[p.from];
-    const lipX = tv.x - p.dir * 0.12 * s;
-    const lipY = tv.y - tv.lift * s + (MOUTH_Y - 0.45) * s;
+    const lipX = tv.x - p.dir * (p.siphon ? REACH - SPOUT_X : 0.12) * s;
+    const lipY = p.siphon ? tv.y - (tv.lift + RAISE - SPOUT_Y) * s : tv.y - tv.lift * s + (MOUTH_Y - 0.45) * s;
     const pose = (volume: number): [number, number, number] => {
+      if (p.siphon) return [tv.x - p.dir * REACH * s, tv.y - (tv.lift + RAISE) * s, 0];
       const a = spillTilt(volume) * p.dir;
       const [lx, ly] = rotate(p.dir * NECK, MOUTH_Y, a);
       return [lipX - lx * s, lipY - ly * s, a];
     };
     const end = TRAVEL + pourTime(p.count);
     let [x, y, a] = pose(p.srcVolume - left);
+    // The tube is on the right; to pour to the left, the bottle turns around on its way.
+    let turn = p.siphon ? p.dir as number : 1;
     if (t < TRAVEL) {
       const e = ease(clamp01(t / TRAVEL));
       x = lerp(home.x, x, e);
       y = lerp(home.y - 0.55 * s, y, e);
       a *= e * e;
+      turn = lerp(1, turn, e);
     } else if (t > end) {
       const e = ease(clamp01((t - end) / RETURN));
       x = lerp(x, home.x, e);
       y = lerp(y, home.y, e);
       a *= 1 - e;
+      turn = lerp(turn, 1, e);
     }
 
     const volume = this.contents(p.world, p.to).reduce((n, r) => n + r[1], 0);
@@ -520,18 +569,20 @@ export class Scene {
       }
     }
     this.halo(x + Math.sin(a) * 2.9 * s, y - Math.cos(a) * 2.9 * s, LIQUIDS[p.color].hex, 0.35);
-    this.drawBottle(x, y, a, this.contents(p.world, p.from), p.world, p.from, 0);
+    this.drawBottle(x, y, a, this.contents(p.world, p.from), p.world, p.from, 0, Math.abs(turn) < 0.05 ? 0.05 : turn);
   }
 
-  private drawBottle(x: number, y: number, tilt: number, runs: [number, number][], w: number, seed: number, cork: number): void {
+  private drawBottle(x: number, y: number, tilt: number, runs: [number, number][], w: number, seed: number, cork: number, turn = 1): void {
     const g = this.ctx;
     const view = this.worlds[w].views[seed];
     const still = this.reduced.matches;
     const t = still ? 0 : this.now;
     g.save();
     g.translate(x, y);
-    g.scale(this.s, this.s);
+    g.scale(this.s * turn, this.s);
     g.rotate(tilt);
+    const flying = this.pours.some((p) => p.world === w && p.from === seed);
+    if (w === 0 && this.taps.includes(seed)) this.drawTube(runs.length ? LIQUIDS[runs[0][0]].hex : null);
 
     // Glass back wall
     g.fillStyle = 'rgba(196,232,216,.075)';
@@ -610,7 +661,7 @@ export class Scene {
             g.stroke();
           });
         }
-        this.drawMarks(w, seed, runs);
+        if (!flying) this.drawMarks(w, seed, runs);
       }
 
       // Cylinder shading, over the liquid only
@@ -675,6 +726,53 @@ export class Scene {
     g.restore();
   }
 
+  /** The glass tube of a siphon bottle, filled with the colour it would pour. */
+  private drawTube(color: string | null): void {
+    const g = this.ctx;
+    g.lineCap = 'butt';
+    g.lineJoin = 'round';
+    g.strokeStyle = 'rgba(214,240,226,.62)';
+    g.lineWidth = 0.34;
+    g.stroke(TUBE);
+    g.strokeStyle = color ?? '#1d2a25';
+    g.lineWidth = 0.21;
+    g.stroke(TUBE);
+    // A brass collar where it leaves the bottle.
+    g.fillStyle = '#d8a657';
+    g.fillRect(0.94, -0.72, 0.16, 0.48);
+  }
+
+  /** Frost over one layer: the colour stays readable under pale, cracked ice. */
+  private drawIce(unit: number): void {
+    const g = this.ctx;
+    const top = MARKS[unit];
+    const h = (MARKS[unit - 1] ?? 0) - top;
+    g.fillStyle = 'rgba(222,243,255,.17)';
+    g.fillRect(-1, top, 2, h);
+    g.lineCap = 'round';
+    g.lineJoin = 'round';
+    g.strokeStyle = 'rgba(248,253,255,.95)';
+    g.lineWidth = 0.09;
+    g.strokeRect(-0.93, top + 0.07, 1.86, h - 0.14);
+    g.lineWidth = 0.05;
+    g.beginPath();
+    for (const [x0, y0, x1, y1, x2, y2] of ICE_CRACKS) {
+      g.moveTo(x0, top + y0 * h);
+      g.lineTo(x1, top + y1 * h);
+      g.lineTo(x2, top + y2 * h);
+    }
+    g.stroke();
+    if (this.symbols) return;
+    g.lineWidth = 0.1;
+    g.beginPath();
+    for (let k = 0; k < 3; k++) {
+      const a = (k * Math.PI) / 3 + Math.PI / 6;
+      g.moveTo(-Math.cos(a) * 0.34, top + h / 2 - Math.sin(a) * 0.34);
+      g.lineTo(Math.cos(a) * 0.34, top + h / 2 + Math.sin(a) * 0.34);
+    }
+    g.stroke();
+  }
+
   /** Symbols, question marks and countdowns: whatever is written on each layer. */
   private drawMarks(w: number, i: number, runs: [number, number][]): void {
     const g = this.ctx;
@@ -686,6 +784,7 @@ export class Scene {
       for (let k = 0; k < Math.round(volume) && unit < GLYPH_YS.length; k++, unit++) {
         const u = unit < settled ? bottles[i][unit] : 0;
         const hot = isHot(u) && color !== HIDDEN;
+        if (isFrozen(u)) this.drawIce(unit);
         if (this.symbols || color === HIDDEN) {
           g.save();
           g.translate(hot ? -0.42 : 0, GLYPH_YS[unit]);
@@ -771,6 +870,12 @@ export class Scene {
     g.restore();
   }
 }
+
+/** Where the tube of a siphon bottle ends, seen from the middle of its base. */
+const SPOUT_X = 1.7;
+const SPOUT_Y = -5.25;
+const TUBE = new Path2D(`M.95 -.48H1.08Q1.27 -.48 1.27 -.7V-5.35C1.27 -6 ${SPOUT_X} -6 ${SPOUT_X} -5.4V${SPOUT_Y}`);
+const ICE_CRACKS = [[-0.93, 0.35, -0.7, 0.5, -0.78, 0.8], [0.93, 0.25, 0.66, 0.42, 0.74, 0.7], [-0.5, 0.06, -0.42, 0.25, -0.58, 0.36], [0.4, 0.94, 0.5, 0.76, 0.36, 0.68]];
 
 const MARKS = surfaceLevels([1, 2, 3, 4], 0);
 const GLYPH_YS = MARKS.map((y, i) => (y + (MARKS[i - 1] ?? 0)) / 2);

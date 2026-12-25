@@ -13,7 +13,8 @@ export interface Piece {
   eighth: number;
   /** Which harp string is plucked on each eighth; -1 leaves a gap. The bars take turns through these. */
   figures: number[][];
-  form: { bars: Bar[]; lead: Voice }[];
+  /** `over` is a second tune played along with the first, on the flute. */
+  form: { bars: Bar[]; lead: Voice; over?: Bar[] }[];
 }
 
 /** Harp strings for each chord, from the bass up. */
@@ -149,6 +150,85 @@ const VOLATILE_B = parse(`
 `);
 const VOLATILE_REST = quiet(10, 'Em F Dm Em');
 
+/** Siphon: a flowing tune in F Lydian. */
+const SIPHON_A = parse(`
+  F  C5 -  A4 -  C5 -
+  G  D5 -  -  -  B4 -
+  F  A4 -  C5 -  F5 -
+  C  E5 -  -  -  -  .
+  Am E5 -  C5 -  A4 -
+  G  B4 -  D5 -  G5 -
+  F  F5 -  E5 -  C5 -
+  F  A4 -  -  -  -  .
+`);
+const SIPHON_B = parse(`
+  Dm F5 -  -  -  E5 D5
+  G  B4 -  D5 -  -  -
+  C  E5 -  G5 -  E5 -
+  Am C5 -  -  -  -  .
+  F  A5 -  -  -  G5 F5
+  C  E5 -  C5 -  -  -
+  G  D5 -  B4 -  G4 -
+  F  A4 -  -  -  -  .
+`);
+const SIPHON_REST = quiet(6, 'F G F C');
+
+/** Layered elixirs: in C major. The tune is heard alone, then with a second one laid on top. */
+const LAYERED_A = parse(`
+  C  E5 -  -  -  -  -  D5 -
+  G  D5 -  -  -  -  -  B4 -
+  Am C5 -  -  -  -  -  A4 -
+  F  A4 -  -  -  C5 -  -  -
+  C  G4 -  -  -  C5 -  -  -
+  F  A4 -  -  -  C5 -  F5 -
+  G  D5 -  -  -  B4 -  -  -
+  C  C5 -  -  -  -  -  -  .
+`);
+const LAYERED_TOP = parse(`
+  C  G5 -  -  -  E5 -  -  -
+  G  G5 -  -  -  -  -  D5 -
+  Am E5 -  -  -  C5 -  E5 -
+  F  F5 -  -  -  A5 -  -  -
+  C  E5 -  G5 -  -  -  E5 -
+  F  F5 -  -  -  A5 -  -  -
+  G  G5 -  -  -  D5 -  -  -
+  C  E5 -  -  -  -  -  -  .
+`);
+const LAYERED_B = parse(`
+  Am A4 -  C5 -  E5 -  -  -
+  Em G5 -  -  -  E5 -  B4 -
+  F  A4 -  C5 -  F5 -  -  -
+  C  E5 -  -  -  G4 -  -  -
+  Dm F5 -  -  -  D5 -  -  -
+  Am E5 -  -  -  C5 -  -  -
+  F  A4 -  C5 -  F5 -  E5 -
+  G  D5 -  -  -  -  -  -  .
+`);
+const LAYERED_REST = quiet(8, 'C G Am F');
+
+/** Frost: still and glassy, with long notes that fall slowly. */
+const FROST_A = parse(`
+  Dm A5 -  -  -  -  -
+  C  G5 -  -  -  E5 -
+  Am E5 -  -  -  A5 -
+  Dm F5 -  -  -  D5 -
+  F  A5 -  -  -  C5 -
+  C  E5 -  -  -  -  .
+  Am C5 -  -  -  A4 -
+  Dm D5 -  -  -  -  .
+`);
+const FROST_B = parse(`
+  Am E5 -  C5 -  -  -
+  Em B4 -  -  -  E5 -
+  F  F5 -  -  -  A5 -
+  C  G5 -  -  -  -  .
+  G  D5 -  -  -  G5 -
+  Dm F5 -  -  -  A4 -
+  Am C5 -  E5 -  -  -
+  Am A4 -  -  -  -  .
+`);
+const FROST_REST = quiet(6, 'Dm Am C Dm');
+
 const _ = -1;
 export const PIECES: Record<Mode, Piece> = {
   classic: {
@@ -213,6 +293,43 @@ export const PIECES: Record<Mode, Piece> = {
       { bars: VOLATILE_B, lead: 'flute' },
     ],
   },
+  siphon: {
+    eighth: 0.48,
+    figures: [[0, _, 2, _, 4, _], [0, _, 3, _, 2, _]],
+    form: [
+      { bars: SIPHON_REST, lead: 'box' },
+      { bars: SIPHON_A, lead: 'flute' },
+      { bars: SIPHON_B, lead: 'box' },
+      { bars: SIPHON_A, lead: 'box' },
+      { bars: SIPHON_REST, lead: 'box' },
+      { bars: SIPHON_B, lead: 'flute' },
+      { bars: SIPHON_A, lead: 'flute' },
+    ],
+  },
+  layered: {
+    eighth: 0.48,
+    figures: [[0, _, 2, _, 3, _, _, _], [0, _, 3, _, 2, _, _, _]],
+    form: [
+      { bars: LAYERED_REST, lead: 'box' },
+      { bars: LAYERED_A, lead: 'box' },
+      { bars: LAYERED_A, lead: 'box', over: LAYERED_TOP },
+      { bars: LAYERED_B, lead: 'flute' },
+      { bars: LAYERED_REST, lead: 'box' },
+      { bars: LAYERED_A, lead: 'box', over: LAYERED_TOP },
+    ],
+  },
+  frost: {
+    eighth: 0.56,
+    figures: [[0, _, _, _, 4, _], [0, _, 3, _, _, _]],
+    form: [
+      { bars: FROST_REST, lead: 'box' },
+      { bars: FROST_A, lead: 'box' },
+      { bars: FROST_B, lead: 'flute' },
+      { bars: FROST_REST, lead: 'box' },
+      { bars: FROST_A, lead: 'box' },
+      { bars: FROST_B, lead: 'box' },
+    ],
+  },
 };
 
 const SCALE: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
@@ -226,7 +343,7 @@ export function barNotes(mode: Mode, n: number): { notes: Note[]; eighths: numbe
   let i = n % barCount(mode);
   let section = 0;
   while (i >= form[section].bars.length) i -= form[section++].bars.length;
-  const { bars, lead } = form[section];
+  const { bars, lead, over } = form[section];
   const { chord, tune } = bars[i];
   const strings = CHORDS[chord];
   const eighths = tune.length;
@@ -236,12 +353,14 @@ export function barNotes(mode: Mode, n: number): { notes: Note[]; eighths: numbe
     if (s >= 0) notes.push({ voice: 'harp', at, len: eighths - at, pitch: strings[s], vol: at ? 0.7 : 1 });
   });
   [2, 3, 4].forEach((s) => notes.push({ voice: 'pad', at: 0, len: eighths, pitch: strings[s], vol: 1 }));
-  tune.forEach((name, at) => {
+  const play = (line: string[], voice: Voice): void => line.forEach((name, at) => {
     if (name === '-' || name === '.') return;
     let len = 1;
-    while (tune[at + len] === '-') len++;
-    notes.push({ voice: lead, at, len, pitch: pitchOf(name), vol: at ? 0.8 : 1 });
+    while (line[at + len] === '-') len++;
+    notes.push({ voice, at, len, pitch: pitchOf(name), vol: at ? 0.8 : 1 });
   });
+  play(tune, lead);
+  if (over) play(over[i].tune, 'flute');
   return { notes, eighths };
 }
 

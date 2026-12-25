@@ -109,6 +109,11 @@ export class Sound {
     this.tone(900, 0, 0.45, 0.1, 240, 'triangle');
     this.glass(1480, 0.12, 0.06, 0.5);
   }
+  /** Ice cracking, then a drip. */
+  thaw(): void {
+    [2637, 3520, 2093, 3136].forEach((f, i) => this.glass(f, i * 0.045 + Math.random() * 0.02, 0.035, 0.18));
+    this.tone(900, 0.28, 0.09, 0.08, 1500);
+  }
   light(): void {
     this.tone(180, 0, 0.3, 0.12, 520, 'triangle');
     this.glass(1760, 0.14, 0.06, 0.7);

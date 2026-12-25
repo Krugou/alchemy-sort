@@ -101,13 +101,17 @@ h1, .label { font-family: 'IM Fell English', Georgia, serif; font-weight: 400; }
 .goals li { padding: 3px 9px 3px 5px; color: var(--ink); background: var(--paper); border-radius: 3px; box-shadow: 0 2px 5px #0007; }
 .goals .done { background: #b9c99a; }
 #recipe .mixes { gap: 6px 16px; color: var(--muted); }
+.cards li { padding: 3px; background: var(--paper); border-radius: 4px; box-shadow: 0 2px 5px #0007; }
+.cards svg { display: block; width: 25px; height: 50px; border-radius: 2px 2px 6px 6px; stroke: #1a100af0; stroke-width: .26; }
+.cards rect { stroke: none; }
+.cards .done { opacity: .38; }
 .swatch { width: 19px; height: 19px; stroke: #1a100af0; stroke-width: .26; }
 .swatch circle { stroke: #0006; stroke-width: .12; }
 
 dialog {
-  width: min(440px, calc(100vw - 24px));
+  width: min(460px, calc(100vw - 24px));
   max-height: calc(100dvh - 24px);
-  padding: 18px 14px 14px;
+  padding: 14px 12px 10px;
   overflow: auto;
   color: var(--ink);
   background: var(--paper);
@@ -117,19 +121,20 @@ dialog {
 }
 dialog::backdrop { background: #060b09b8; }
 dialog h1 { margin: 0 0 8px; font-size: 32px; line-height: 1.1; text-align: center; }
+#mode-list { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 #mode-list button {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 1px 10px;
-  width: 100%;
-  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 7px 9px;
   text-align: left;
   border-radius: 4px;
+  box-shadow: inset 0 0 0 1px #8d6b3f55;
 }
-#mode-list button + button { border-top: 1px solid #8d6b3f55; }
-#mode-list strong { font: 400 21px/1.2 'IM Fell English', Georgia, serif; }
-#mode-list .at { align-self: center; color: #6b4c2c; }
-#mode-list .about { grid-column: 1 / -1; line-height: 1.25; }
+#mode-list strong { font: 400 20px/1.15 'IM Fell English', Georgia, serif; }
+#mode-list .about { font-size: 16px; line-height: 1.15; }
+#mode-list .at { margin-top: auto; font-size: 15px; line-height: 1.2; color: #5f4225; }
 #mode-list [aria-current] { background: #cfb47c; }
 #mode-list button:focus-visible { outline-color: #7a4a1c; outline-offset: -2px; }
 
@@ -212,6 +217,8 @@ footer { display: grid; justify-items: center; gap: 10px; }
 }
 
 @media (max-width: 350px) {
+  #mode-list strong { font-size: 17px; }
+  #mode-list button { padding-inline: 7px; }
   .settings .icon, .shelf-label .icon { width: 33px; }
 }
 
@@ -229,6 +236,11 @@ footer { display: grid; justify-items: center; gap: 10px; }
   .goals span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .mixes li { flex: 0 1 auto; }
   .swatch { width: 16px; height: 16px; }
+  .cards svg { width: 22px; height: 44px; }
+  dialog { width: min(760px, calc(100vw - 24px)); padding-block: 8px; }
+  dialog h1 { font-size: 24px; margin-bottom: 4px; }
+  #mode-list { grid-template-columns: repeat(4, 1fr); }
+  #languages { margin-top: 6px; padding-top: 4px; }
   .settings { grid-row: 3; }
   footer { width: 148px; align-content: center; }
   .controls { flex-direction: column; width: 100%; }

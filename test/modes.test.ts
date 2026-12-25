@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { CAPACITY } from '../src/engine';
 import {
-  colorOf, hotUnit, isFinished, isWon, type Level, makeLevel, type Mode, MODES, solveLevel, type State, step,
+  canPourFrom, colorOf, frozenUnit, hotUnit, isFinished, isWon, type Level, makeLevel, type Mode, MODES, solveLevel, type State, step,
 } from '../src/modes';
 
-const level = (mode: Mode, worlds: number[][][], goals: [number, number][] = []): Level =>
-  ({ mode, number: 1, start: { worlds, pours: 0 }, goals: new Map(goals) });
+const level = (mode: Mode, worlds: number[][][], goals: [number, number][] = [], rest: Partial<Level> = {}): Level =>
+  ({ mode, number: 1, start: { worlds, pours: 0 }, goals: new Map(goals), taps: [], cards: [], ...rest });
 
 describe('transmute', () => {
   it('fuses equal amounts and keeps the volume', () => {
@@ -51,6 +51,43 @@ describe('volatile', () => {
   });
 });
 
+describe('siphon', () => {
+  it('pours the bottom layer of a bottle with a tube, and the top layer of any other', () => {
+    const l = level('siphon', [[[1, 1, 2], [2, 1], []]], [], { taps: [0] });
+    expect(step(l, l.start, 0, 1)!.next.worlds[0]).toEqual([[2], [2, 1, 1, 1], []]);
+    expect(step(l, l.start, 1, 2)!.next.worlds[0]).toEqual([[1, 1, 2], [2], [1]]);
+    expect(step(l, l.start, 1, 0)).toBeNull();
+  });
+});
+
+describe('layered', () => {
+  const cards = [[0, 0, 1, 1], [1, 2, 2, 0]];
+  it('takes a new colour only where a card asks for it, and stops at its line', () => {
+    const l = level('layered', [[[2, 1, 1, 1], [0, 0], [0], [2]]], [], { cards });
+    expect(step(l, l.start, 0, 1)!.next.worlds[0]).toEqual([[2, 1], [0, 0, 1, 1], [0], [2]]);
+    expect(step(l, l.start, 0, 2)).toBeNull();
+    expect(step(l, l.start, 0, 3)).toBeNull();
+  });
+  it('finishes one bottle for each card', () => {
+    const l = level('layered', [[[0, 0, 1, 1], [0, 0, 1, 1], [0, 0, 0, 0]]], [], { cards });
+    expect([0, 1, 2].map((i) => isFinished(l, l.start, 0, i))).toEqual([true, false, false]);
+  });
+});
+
+describe('frost', () => {
+  it('keeps ice in place until a neighbour is finished', () => {
+    const l = level('frost', [[[1, frozenUnit(2)], [0, 0, 0], [frozenUnit(1), 0], [frozenUnit(2)]]]);
+    expect(canPourFrom(l, l.start, 0)).toBe(false);
+    const s = step(l, l.start, 2, 1)!;
+    expect(s.changed).toEqual([0, 2]);
+    expect(s.next.worlds[0]).toEqual([[1, 2], [0, 0, 0, 0], [1], [frozenUnit(2)]]);
+  });
+  it('pours only the part of a layer that is above the ice', () => {
+    const l = level('frost', [[[frozenUnit(1), 1], []]]);
+    expect(step(l, l.start, 0, 1)!.next.worlds[0]).toEqual([[frozenUnit(1)], [1]]);
+  });
+});
+
 for (const mode of MODES.filter((m) => m !== 'classic')) {
   it.concurrent(`${mode}: levels 1-80 are repeatable and can be won with real pours`, () => {
     let slowest = 0;
@@ -65,6 +102,7 @@ for (const mode of MODES.filter((m) => m !== 'classic')) {
       let state: State = l.start;
       for (const [a, b] of path!) state = step(l, state, a, b)!.next;
       expect(isWon(l, state)).toBe(true);
+      if (mode === 'frost') expect(l.start.worlds.flat(2).some((u) => u !== colorOf(u))).toBe(true);
       expect(state.worlds.flat(2).every((u) => u === colorOf(u))).toBe(true);
       longest = Math.max(longest, path!.length);
     }
