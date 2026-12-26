@@ -1,4 +1,11 @@
 /** Every word the player can see or hear read out, in each language. */
+import { hoursAndMinutes } from './playtime';
+
+/** Such as "3 h 5 min", with spaces that do not break. */
+const timeIn = (hour: string) => (s: number): string => {
+  const [h, m] = hoursAndMinutes(s);
+  return [h ? `${h}\u00a0${hour}` : '', m || !h ? `${m}\u00a0min` : ''].filter(Boolean).join('\u00a0');
+};
 import type { Mode } from './modes';
 
 const en = {
@@ -88,6 +95,9 @@ const en = {
   shh: 'Shh!',
   bed: 'Go to bed!',
   version: (v: string) => `Version ${v}`,
+  time: timeIn('h'),
+  playedToday: 'Played today',
+  playedTotal: 'In total',
   empty: 'empty',
   finished: 'finished',
   canPour: 'you can pour here',
@@ -189,6 +199,9 @@ const fi: Text = {
   shh: 'Hys!',
   bed: 'Nukkumaan!',
   version: (v: string) => `Versio ${v}`,
+  time: timeIn('t'),
+  playedToday: 'Pelattu tänään',
+  playedTotal: 'Yhteensä',
   empty: 'tyhjä',
   finished: 'valmis',
   canPour: 'tähän voi kaataa',

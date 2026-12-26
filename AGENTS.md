@@ -30,6 +30,7 @@ Krugou's Alchemy Sort is a potion-sorting puzzle in TypeScript, Vite and Canvas 
 | `src/i18n.ts` | All text, in English and Finnish |
 | `src/audio.ts` | Synthesised Web Audio sound effects |
 | `src/music.ts` | The background music: a written score for each mode and its synthesised instruments |
+| `src/playtime.ts` | Counting the time played, today and in total. Pure: no DOM access. |
 | `src/storage.ts` | Loading, validating and saving progress |
 | `src/main.ts` | Game state, input and page controls |
 

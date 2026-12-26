@@ -195,7 +195,9 @@ footer { display: grid; justify-items: center; gap: 10px; }
 #languages { display: flex; justify-content: center; gap: 6px; margin-top: 8px; padding-top: 10px; border-top: 1px solid #8d6b3f55; }
 #languages button { min-height: 44px; padding: 0 16px; border-radius: 4px; }
 #languages [aria-pressed='true'] { font-weight: 700; background: #cfb47c; }
-#version { margin: 6px 0 0; text-align: center; font-size: 13px; line-height: 1; color: #6b5131; }
+#played, #version { margin: 6px 0 0; text-align: center; font-size: 13px; line-height: 1.1; color: #6b5131; }
+#played { font-size: 15px; }
+#played span { display: inline-block; margin: 0 8px; }
 #languages button:focus-visible { outline-color: #7a4a1c; }
 
 @media (hover: hover) {
@@ -246,6 +248,9 @@ footer { display: grid; justify-items: center; gap: 10px; }
   dialog h1 { font-size: 24px; margin-bottom: 4px; }
   #mode-list { grid-template-columns: repeat(4, 1fr); }
   #languages { margin-top: 6px; padding-top: 4px; }
+  /* On either side of the languages, as there is no height to spare. */
+  #played { display: grid; align-content: center; justify-items: start; width: 34%; height: 44px; margin-top: -44px; font-size: 14px; white-space: nowrap; }
+  #version { margin-top: -29px; padding: 0 8px 14px; text-align: right; pointer-events: none; }
   .settings { grid-row: 3; }
   .settings .icon { width: 32px; height: 40px; }
   footer { width: 148px; align-content: center; }

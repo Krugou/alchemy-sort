@@ -1,9 +1,11 @@
 import { isLang, type Lang, pickLang } from './i18n';
 import { type Mode, MODES } from './modes';
+import { addPlay, dayOf, type Played } from './playtime';
 import type { SavedRun } from './run';
 
 const KEY = 'alchemy-sort:v2';
 const CLASSIC_KEY = 'alchemy-sort:v1';
+const TIME_KEY = 'alchemy-sort:time';
 
 export interface Progress { level: number; unlocked: number; run: SavedRun | null }
 
@@ -79,4 +81,15 @@ export function store(save: Save): void {
   try {
     localStorage.setItem(KEY, JSON.stringify(save));
   } catch { /* Private mode or full storage: the game still works, it just will not resume. */ }
+}
+
+/** Adds to the time played and returns it. Kept apart from the rest and read afresh, so that two open tabs add up. */
+export function countPlay(spent: number): Played {
+  const played = addPlay(read(TIME_KEY), spent, dayOf(new Date()));
+  if (spent) {
+    try {
+      localStorage.setItem(TIME_KEY, JSON.stringify(played));
+    } catch { /* As above. */ }
+  }
+  return played;
 }

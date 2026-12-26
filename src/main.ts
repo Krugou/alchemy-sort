@@ -11,7 +11,8 @@ import { HIDDEN, LIQUIDS, PEARL } from './palette';
 import { Run } from './run';
 import { Scene } from './scene';
 import { playfulTitle } from './title';
-import { currentLang, load, store } from './storage';
+import { countPlay, currentLang, load, store } from './storage';
+import { Stopwatch } from './playtime';
 
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 const stage = $('stage');
@@ -561,14 +562,29 @@ function renderModes(): void {
       persist();
       refresh();
       renderModes();
+      clock();
       $('languages').querySelector<HTMLElement>(`[lang=${l}]`)?.focus();
     });
     return b;
   }));
 }
 
+const watch = new Stopwatch(performance.now() / 1000);
+
+/** Saves the time played so far, and shows it if the menu is open. */
+function clock(): void {
+  watch.tick(performance.now() / 1000, !document.hidden);
+  const { today, total } = countPlay(watch.take());
+  $('played').replaceChildren(...[[text.playedToday, today], [text.playedTotal, total]].flatMap(([label, spent]) => {
+    const s = document.createElement('span');
+    s.textContent = `${label} ${text.time(spent as number)}`;
+    return [s, ' '];
+  }));
+}
+
 function showModes(): void {
   renderModes();
+  clock();
   modesDialog.showModal();
 }
 $('choose-mode').addEventListener('click', showModes);
@@ -600,7 +616,21 @@ window.addEventListener('click', (e) => {
   if (scene.books.poke()) sound.shush();
   else sound.squeak();
 });
-for (const type of ['pointermove', 'pointerdown', 'keydown']) window.addEventListener(type, () => scene.wake(), true);
+for (const type of ['pointermove', 'pointerdown', 'keydown']) window.addEventListener(type, () => {
+  scene.wake();
+  watch.touch(performance.now() / 1000);
+}, true);
+let ticks = 0;
+setInterval(() => {
+  watch.tick(performance.now() / 1000, !document.hidden);
+  if (modesDialog.open || ++ticks % 10 === 0) clock();
+}, 1000);
+document.addEventListener('visibilitychange', () => {
+  // On the way out, the time until now still counts.
+  watch.tick(performance.now() / 1000, document.hidden);
+  clock();
+});
+window.addEventListener('pagehide', clock);
 
 // Browsers allow audio only after a click or key press; this runs before the buttons' own handlers.
 for (const type of ['click', 'keydown']) window.addEventListener(type, () => sound.unlock(), true);
