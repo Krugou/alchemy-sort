@@ -36,6 +36,9 @@ const autoFinishBtn = $<HTMLButtonElement>('auto-finish');
 const modesDialog = $<HTMLDialogElement>('modes');
 
 const { save, first } = load();
+/** Showing all the gags in a row instead of the game; see showcase.ts. */
+const touring = new URLSearchParams(location.search).get('showgags') === 'true';
+if (touring) closeStorage();
 const sound = new Sound();
 const scene = new Scene($<HTMLCanvasElement>('canvas'));
 
@@ -253,6 +256,11 @@ function tidy(landing = -1): void {
 }
 
 function relayout(glide = false): void {
+  const area = stage.getBoundingClientRect();
+  if (touring) {
+    scene.layout({ x: area.x, y: area.y, w: area.width, h: area.height }, false);
+    return;
+  }
   const n = run.bottles.length;
   while (bottleButtons.length > n) bottleButtons.pop()!.remove();
   while (bottleButtons.length < n) {
@@ -264,7 +272,6 @@ function relayout(glide = false): void {
     stage.append(b);
     bottleButtons.push(b);
   }
-  const area = stage.getBoundingClientRect();
   scene.layout({ x: area.x, y: area.y, w: area.width, h: area.height }, glide).forEach((r, i) => {
     Object.assign(bottleButtons[i].style, {
       left: `${r.x - area.x}px`, top: `${r.y - area.y}px`, width: `${r.w}px`, height: `${r.h}px`,
@@ -656,7 +663,7 @@ window.addEventListener('storage', (e) => {
 });
 
 window.addEventListener('keydown', (e) => {
-  if (modesDialog.open) return;
+  if (modesDialog.open || touring) return;
   if (e.key === 'Escape' && (selected >= 0 || lighting)) {
     selected = -1;
     lighting = false;
@@ -670,6 +677,7 @@ window.addEventListener('keydown', (e) => {
 
 let pointer = { x: 0, y: 0, t: -1000 };
 window.addEventListener('pointermove', (e) => {
+  if (touring) return;
   const dt = (e.timeStamp - pointer.t) / 1000;
   // After a longer gap the pointer may have come back from anywhere.
   if (dt < 0.1 && !modesDialog.open) scene.brush(pointer.x, pointer.y, e.clientX, e.clientY, Math.max(dt, 0.004));
@@ -677,12 +685,12 @@ window.addEventListener('pointermove', (e) => {
   document.body.style.cursor = scene.overBooks(e.clientX, e.clientY) ? 'pointer' : '';
 });
 window.addEventListener('click', (e) => {
-  if (modesDialog.open || (e.target as Element).closest('button, dialog') || !scene.overBooks(e.clientX, e.clientY)) return;
+  if (touring || modesDialog.open || (e.target as Element).closest('button, dialog') || !scene.overBooks(e.clientX, e.clientY)) return;
   if (scene.books.poke()) sound.shush();
   else sound.squeak();
 });
 for (const type of ['pointermove', 'pointerdown', 'keydown']) window.addEventListener(type, () => {
-  scene.wake();
+  if (!touring) scene.wake();
   watch.touch(performance.now() / 1000);
 }, true);
 let ticks = 0;
@@ -707,4 +715,9 @@ openMode(mode);
 new ResizeObserver(() => relayout()).observe(stage);
 window.addEventListener('resize', () => relayout());
 void document.fonts.ready.then(() => relayout());
-if (first) showModes();
+if (touring) {
+  document.body.classList.add('touring');
+  void import('./showcase').then(({ showGags }) => showGags({
+    scene, sound, lang, openMenu: showModes, closeMenu: () => modesDialog.close(), layout: relayout,
+  }));
+} else if (first) showModes();

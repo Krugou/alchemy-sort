@@ -18,6 +18,7 @@ A cosy potion-sorting puzzle for the browser. Pour the layered liquids until eve
 - In English and Finnish. The game follows your browser's language, and you can switch in the mode menu.
 - The shelf has a few inhabitants. Mind how fast you wave the mouse past the candle, let the books rest, don't tease the bottles, and don't keep them waiting.
 - Something different happens on every Finnish public holiday. Add `?date=2027-05-01` to the address to see another day.
+- [All the gags](docs/gags.md), with pictures. Or [watch them in a row](https://krugou.github.io/alchemy-sort/?showgags=true) in the game, at `?showgags=true`. Both are spoilers.
 - Keyboard: Tab and Enter to play, U to undo, Esc to put a bottle down.
 
 ## Modes

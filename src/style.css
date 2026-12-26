@@ -210,6 +210,14 @@ footer { display: grid; justify-items: center; gap: 10px; }
 .choices button:focus-visible { outline-color: #7a4a1c; outline-offset: 2px; }
 #reset:focus-visible, #languages button:focus-visible { outline-color: #7a4a1c; }
 
+/* The tour of the gags borrows the shelf and brings its own controls. */
+.touring header, .touring footer > :not(#tour), .touring .bottle { display: none; }
+.touring #stage { grid-row: 2; }
+.touring footer { grid-row: 3; }
+#tour { display: grid; justify-items: center; gap: 10px; text-align: center; }
+#tour p { margin: 0; min-height: 1.3em; text-wrap: balance; text-shadow: 0 1px 4px #000a; }
+#tour .name { font: 24px/1.2 'IM Fell English', Georgia, serif; }
+
 @media (hover: hover) {
   #languages button:hover:not([aria-pressed='true']), #reset:hover { background: #dcc795; }
   .choices #keep:hover { background: #dcc795; }
@@ -268,6 +276,10 @@ footer { display: grid; justify-items: center; gap: 10px; }
   .settings { grid-row: 3; }
   .settings .icon { width: 32px; height: 40px; }
   footer { width: 148px; align-content: center; }
+  .touring { grid-template-columns: minmax(0, 1fr) auto; }
+  .touring #stage, .touring footer { grid-row: 1; }
+  #tour { font-size: 15px; }
+  #tour .name { font-size: 20px; }
   .controls { flex-direction: column; width: 100%; }
   .controls button, .controls #next { min-width: 0; min-height: 44px; }
 }

@@ -32,7 +32,9 @@ Krugou's Alchemy Sort is a potion-sorting puzzle in TypeScript, Vite and Canvas 
 | `src/penguin.ts` | The penguin on the copper pipe in Frost |
 | `src/books.ts` | The books on wide screens, and the bookworm who lives behind them |
 | `src/cat.ts` | The cat that comes to sleep on the shelf when the player is away |
-| `src/i18n.ts` | All text, in English and Finnish |
+| `src/showcase.ts`, `src/gag-texts.ts` | The tour of every gag at `?showgags=true`, and its text. Loaded only then; it sets up the scene's private state by hand and saves nothing |
+| `docs/gags.md`, `docs/gags/` | The guide to the gags, with a short animated WebP of each |
+| `src/i18n.ts` | All text of the game itself, in English and Finnish |
 | `src/audio.ts` | Synthesised Web Audio sound effects |
 | `src/music.ts` | The background music: a written score for each mode and its synthesised instruments |
 | `src/playtime.ts` | Counting the time played, today and in total. Pure: no DOM access. |
@@ -46,7 +48,8 @@ Krugou's Alchemy Sort is a potion-sorting puzzle in TypeScript, Vite and Canvas 
 - Add new modes at the end of `MODES`: the position seeds the levels.
 - In Frost, neighbours are bottles next to each other in the list. The scene lays the shelves out as a winding line so that they also stand side by side; keep it that way.
 - Visitors only appear where they fit: `findRoom` and its neighbours in `src/scene.ts` decide, and on phones they stay away rather than cover the bottles. There is only one lamplighter, so check `occupied` before sending them anywhere.
+- A new gag also goes into `GAGS` in `src/gag-texts.ts`, the tour in `src/showcase.ts`, and `docs/gags.md` with a picture. `test/gags.test.ts` checks the text and pictures.
 - Keep `base: './'` in `vite.config.ts`, or assets will break under the Pages sub-path.
-- All text the player sees or a screen reader speaks lives in `src/i18n.ts`, in every language. Never hard-code it elsewhere; fixed text in `index.html` uses `data-text`, `data-label` and `data-title`.
+- All text the player sees or a screen reader speaks lives in `src/i18n.ts` (for the gag tour, `src/gag-texts.ts`), in every language. Never hard-code it elsewhere; fixed text in `index.html` uses `data-text`, `data-label` and `data-title`.
 - No external audio, image or font requests. Sounds and music are synthesised and fonts are bundled.
 - Each bottle on the canvas has a transparent `<button>` over it for touch, keyboard and screen readers. Keep them aligned and labelled.

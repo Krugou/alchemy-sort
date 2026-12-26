@@ -42,7 +42,10 @@ export function shiftFor(search: string, now: Date): number {
   if (!y) return 0;
   return new Date(y, m - 1, d, now.getHours(), now.getMinutes(), now.getSeconds()).getTime() - now.getTime();
 }
-const shift = typeof location === 'undefined' ? 0 : shiftFor(location.search, new Date());
+let shift = typeof location === 'undefined' ? 0 : shiftFor(location.search, new Date());
+
+/** For the tour of the gags: such as 2027-05-01T12:00:00, or null for the real time. */
+export function showDay(day: string | null): void { shift = day ? new Date(day).getTime() - Date.now() : 0; }
 
 /** The date on the shelf. Playing time always goes by the real one. */
 export const today = (): Date => new Date(Date.now() + shift);
