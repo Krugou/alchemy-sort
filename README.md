@@ -10,6 +10,7 @@ A cosy potion-sorting puzzle for the browser. Pour the layered liquids until eve
 - While you hold a bottle, a small drop hovers over every bottle it can be poured into.
 - Undo is unlimited, and you can add one extra empty bottle per level.
 - Progress is saved in your browser. Symbols can be shown on the liquids to tell colours apart.
+- When only a few obvious pours are left, the game makes them for you. The button with two arrows turns this off.
 - Finished bottles can be hidden, which leaves more room for the rest. They return when the level is won.
 - Quiet background music with a different tune for each mode, and its own button. The speaker button mutes everything.
 - In English and Finnish. The game follows your browser's language, and you can switch in the mode menu.

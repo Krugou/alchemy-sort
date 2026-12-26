@@ -152,7 +152,7 @@ dialog h1 { margin: 0 0 8px; font-size: 32px; line-height: 1.1; text-align: cent
 #mute[aria-pressed='true'] { color: var(--muted); }
 #music[aria-pressed='true'] .off { display: none; }
 #music[aria-pressed='false'] { color: var(--muted); }
-#symbols[aria-pressed='true'], #hide-done[aria-pressed='true'] { color: var(--ink); background: var(--brass); }
+#symbols[aria-pressed='true'], #hide-done[aria-pressed='true'], #auto-finish[aria-pressed='true'] { color: var(--ink); background: var(--brass); }
 
 #stage { margin: 8px 0 4px; min-height: 0; }
 .bottle { position: absolute; padding: 0; border-radius: 14px; }
@@ -196,7 +196,7 @@ footer { display: grid; justify-items: center; gap: 10px; }
 
 @media (hover: hover) {
   #languages button:hover:not([aria-pressed='true']) { background: #dcc795; }
-  .icon:hover:not(:disabled, #symbols[aria-pressed='true'], #hide-done[aria-pressed='true']) { background: #ffffff14; }
+  .icon:hover:not(:disabled, #symbols[aria-pressed='true'], #hide-done[aria-pressed='true'], #auto-finish[aria-pressed='true']) { background: #ffffff14; }
   #mode-list button:hover:not([aria-current]) { background: #dcc795; }
   .controls button:hover:not(:disabled, #next, [aria-pressed='true']) { background: #452d1c; }
   .controls #next:hover { background: #ebbd72; }
@@ -209,7 +209,7 @@ footer { display: grid; justify-items: center; gap: 10px; }
   /* Four buttons, or longer Finnish words: icons go above the text. */
   .controls:is(:lang(fi), :has(#light:not([hidden]))) button { flex-direction: column; gap: 1px; padding: 5px 4px; font-size: 15px; line-height: 1.1; }
   .shelf-label { grid-column: 1; margin-left: -8px; }
-  .settings { grid-column: 3; display: grid; grid-template-columns: auto auto; }
+  .settings { grid-column: 3; display: grid; grid-template-columns: repeat(3, auto); }
   .settings .icon { width: 40px; height: 36px; border-radius: 18px; }
   .shelf-label .icon { width: 40px; }
   .controls { width: 100%; gap: 6px; }
@@ -219,7 +219,7 @@ footer { display: grid; justify-items: center; gap: 10px; }
 @media (max-width: 350px) {
   #mode-list strong { font-size: 17px; }
   #mode-list button { padding-inline: 7px; }
-  .settings .icon { width: 36px; }
+  .settings .icon { width: 34px; }
   .shelf-label .icon { width: 33px; }
 }
 
@@ -243,7 +243,7 @@ footer { display: grid; justify-items: center; gap: 10px; }
   #mode-list { grid-template-columns: repeat(4, 1fr); }
   #languages { margin-top: 6px; padding-top: 4px; }
   .settings { grid-row: 3; }
-  .settings .icon { width: 36px; height: 40px; }
+  .settings .icon { width: 32px; height: 40px; }
   footer { width: 148px; align-content: center; }
   .controls { flex-direction: column; width: 100%; }
   .controls button, .controls #next { min-width: 0; min-height: 44px; }

@@ -210,6 +210,47 @@ export function usefulSteps(level: Level, state: State): Step[] {
   return steps;
 }
 
+/** Puts everything a bottle would pour on top of the same colour: tidying up, never a decision. */
+function isTidying(level: Level, state: State, s: Step): boolean {
+  return s.moves.every((m, w) => {
+    if (!m) return true;
+    const dst = state.worlds[w][m.to];
+    const left = outlet(s.poured[w][m.from], level.taps.includes(m.from));
+    return !m.fuse && !!dst.length && colorOf(dst[dst.length - 1]) === m.color && left?.color !== m.color;
+  });
+}
+
+const amount = (s: Step): number => s.moves.reduce((n, m) => n + (m?.count ?? 0), 0);
+
+/** How many pours may be left for the ending to count as near. */
+export const FEW = 6;
+
+/**
+ * The last few pours, if there is nothing left to think about: each one tidies up,
+ * or is the only one that makes sense. Null if the player still has to decide something.
+ */
+export function easyEnding(level: Level, state: State): [number, number][] | null {
+  const path: [number, number][] = [];
+  let now = state;
+  while (!isWon(level, now)) {
+    // A countdown makes the order of pours matter.
+    if (path.length === FEW || now.worlds.some((bs) => bs.some((b) => b.some(isHot)))) return null;
+    const steps = usefulSteps(level, now);
+    const tidying = steps.filter((s) => isTidying(level, now, s));
+    // Best a little into a lot, in a bottle that holds nothing else.
+    const pure = tidying.filter((s) => s.moves.every((m, w) => !m || now.worlds[w][m.to].every((u) => colorOf(u) === m.color)))
+      .sort((x, y) => amount(x) - amount(y))[0];
+    // With cards to follow, completing one is just as plain.
+    const card = level.mode === 'layered' ? steps.find((s) => isFinished(level, s.next, 0, s.moves[0]!.to)) : undefined;
+    const s = card ?? pure ?? tidying[0] ?? (steps.length === 1 ? steps[0] : null);
+    if (!s) return null;
+    const m = s.moves.find((x) => x)!;
+    path.push([m.from, m.to]);
+    now = s.next;
+  }
+  return path;
+}
+
 function key(level: Level, state: State): string {
   const n = state.worlds[0].length;
   const parts = Array.from({ length: n }, (_, i) => state.worlds.map((bs) => bs[i].join()).join('/') + (level.taps.includes(i) ? 't' : ''));

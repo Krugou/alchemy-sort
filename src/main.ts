@@ -5,7 +5,7 @@ import './style.css';
 import { Sound } from './audio';
 import { type Lang, LANGUAGES, type Text, TEXTS, translatePage } from './i18n';
 import {
-  canPourFrom, cardOf, colorOf, hotAt, hotTarget, isDone, isFinished, isFrozen, isHot, isWon, type Mode, MODES, RECIPES, solveLevel, step, usefulSteps,
+  canPourFrom, cardOf, colorOf, easyEnding, hotAt, hotTarget, isDone, isFinished, isFrozen, isHot, isWon, type Mode, MODES, RECIPES, solveLevel, step, usefulSteps,
 } from './modes';
 import { HIDDEN, LIQUIDS, PEARL } from './palette';
 import { Run } from './run';
@@ -27,6 +27,7 @@ const muteBtn = $<HTMLButtonElement>('mute');
 const musicBtn = $<HTMLButtonElement>('music');
 const symbolsBtn = $<HTMLButtonElement>('symbols');
 const hideDoneBtn = $<HTMLButtonElement>('hide-done');
+const autoFinishBtn = $<HTMLButtonElement>('auto-finish');
 const modesDialog = $<HTMLDialogElement>('modes');
 
 const { save, first } = load();
@@ -101,6 +102,7 @@ function prompt(): string {
   if (lighting) return text.lightTip;
   // The winning pour may still be in the air.
   if (isWon(run.level, run.state)) return text.pours(pours);
+  if (finishing) return text.finishing;
   const stuck = !usefulSteps(run.level, run.state).length;
   if (stuck || lost) {
     const what = stuck ? text.noPours : text.lost;
@@ -184,6 +186,7 @@ function refresh(): void {
   muteBtn.setAttribute('aria-pressed', String(save.muted));
   musicBtn.setAttribute('aria-pressed', String(save.music && !save.muted));
   symbolsBtn.setAttribute('aria-pressed', String(save.symbols));
+  autoFinishBtn.setAttribute('aria-pressed', String(save.autoFinish));
   hideDoneBtn.setAttribute('aria-pressed', String(save.hideDone));
   bottleButtons.forEach((b, i) => {
     b.setAttribute('aria-label', describe(i));
@@ -236,6 +239,7 @@ function relayout(glide = false): void {
 
 function openLevel(nextMode: Mode, n: number, saved?: Run | null): void {
   // Land any running pour while its own level is still current.
+  stopFinishing();
   if (run) scene.finishPours();
   mode = nextMode;
   sound.setMode(mode);
@@ -285,8 +289,79 @@ function poke(i: number): void {
   }
 }
 
+/** Pour from one bottle into another, with everything that goes with it. Returns false if it is not allowed. */
+function pour(from: number, to: number): boolean {
+  const before = count(to);
+  const s = run.pour(from, to);
+  if (!s) return false;
+  selected = -1;
+  if (s.moves.some((m) => m?.fuse)) scene.finishPours(to);
+  tidy(to);
+  const at = run;
+  const { delay, duration } = scene.pour(s.moves, s.poured, () => {
+    if (at !== run) return;
+    scene.settle(run.state.worlds);
+    renderRecipe();
+    checkWin();
+    // Let the cork drop first, and never move the shelves under a player about to pour.
+    setTimeout(() => { if (at === run && selected < 0) tidy(); }, 500);
+  });
+  s.moves.forEach((m, w) => { if (!m) scene.shake(from, w); });
+  if (s.changed.length) {
+    setTimeout(() => {
+      if (at !== run) return;
+      if (mode === 'frost') {
+        sound.thaw();
+        if (scene.thawed()) sound.slide();
+      } else sound.turn();
+      s.changed.forEach((b) => {
+        const top = run.bottles[b]?.at(-1);
+        if (top !== undefined) scene.puff(b, mode === 'frost' ? PEARL : colorOf(top));
+      });
+    }, (delay + duration) * 1000);
+  }
+  sound.pour(delay, duration, before, before + (s.moves[0]?.count ?? 1));
+  if (s.moves.some((m) => m?.fuse)) sound.fuse(delay + duration * 0.5);
+  checkLost();
+  persist();
+  return true;
+}
+
+/** Whether the last, obvious pours are being made for the player. */
+let finishing = false;
+let finishTimer = 0;
+function stopFinishing(): void {
+  finishing = false;
+  clearTimeout(finishTimer);
+}
+
+/** Take over if only a few obvious pours are left. Called after the player's own pours, never after an undo. */
+function startFinishing(): void {
+  stopFinishing();
+  // What is still in the dark is for the player to find out.
+  if (!save.autoFinish || won || lighting || run.hidden.some(Boolean)) return;
+  finishing = !!easyEnding(run.level, run.state)?.length;
+  if (finishing) finishTimer = window.setTimeout(finishNext, 700);
+}
+
+function finishNext(): void {
+  const next = easyEnding(run.level, run.state)?.[0];
+  if (!next || won) {
+    stopFinishing();
+    refresh();
+    return;
+  }
+  // Let a bottle land before it is used again.
+  const wait = next.some((i) => scene.isPouringFrom(i) || scene.isPouringTo(i));
+  if (!wait) pour(...next);
+  finishTimer = window.setTimeout(finishNext, wait ? 80 : 550);
+  refresh();
+}
+
 function tap(i: number): void {
   if (won) return;
+  // The player always comes first.
+  stopFinishing();
   poke(i);
   if (lighting) {
     if (run.peek(i)) {
@@ -317,40 +392,8 @@ function tap(i: number): void {
     sound.deselect();
     tidy();
   } else {
-    const from = selected;
-    const before = count(i);
-    const s = run.pour(from, i);
-    if (s) {
-      selected = -1;
-      if (s.moves.some((m) => m?.fuse)) scene.finishPours(i);
-      tidy(i);
-      const at = run;
-      const { delay, duration } = scene.pour(s.moves, s.poured, () => {
-        if (at !== run) return;
-        scene.settle(run.state.worlds);
-        renderRecipe();
-        checkWin();
-        // Let the cork drop first, and never move the shelves under a player about to pour.
-        setTimeout(() => { if (at === run && selected < 0) tidy(); }, 500);
-      });
-      s.moves.forEach((m, w) => { if (!m) scene.shake(from, w); });
-      if (s.changed.length) {
-        setTimeout(() => {
-          if (at !== run) return;
-          if (mode === 'frost') {
-            sound.thaw();
-            if (scene.thawed()) sound.slide();
-          } else sound.turn();
-          s.changed.forEach((b) => {
-            const top = run.bottles[b]?.at(-1);
-            if (top !== undefined) scene.puff(b, mode === 'frost' ? PEARL : colorOf(top));
-          });
-        }, (delay + duration) * 1000);
-      }
-      sound.pour(delay, duration, before, before + (s.moves[0]?.count ?? 1));
-      if (s.moves.some((m) => m?.fuse)) sound.fuse(delay + duration * 0.5);
-      checkLost();
-      persist();
+    if (pour(selected, i)) {
+      startFinishing();
     } else if (!isIdle(i)) {
       // Not a legal pour: assume the player changed their mind and wants this bottle.
       scene.shake(selected);
@@ -367,6 +410,7 @@ function tap(i: number): void {
 function checkWin(): void {
   if (won || scene.busy || !isWon(run.level, run.state)) return;
   won = true;
+  stopFinishing();
   selected = -1;
   persist();
   refresh();
@@ -378,6 +422,7 @@ function checkWin(): void {
 
 function undo(): void {
   if (undoBtn.disabled) return;
+  stopFinishing();
   // Take the move back first, so that landing a last pour cannot count as a win.
   run.undo();
   selected = -1;
@@ -397,6 +442,7 @@ restartBtn.addEventListener('click', () => {
   openLevel(mode, level);
 });
 extraBtn.addEventListener('click', () => {
+  stopFinishing();
   scene.finishPours();
   if (won) return;
   run.addBottle();
@@ -409,6 +455,7 @@ extraBtn.addEventListener('click', () => {
   refresh();
 });
 lightBtn.addEventListener('click', () => {
+  stopFinishing();
   lighting = !lighting;
   selected = -1;
   refresh();
@@ -445,6 +492,14 @@ symbolsBtn.addEventListener('click', () => {
 hideDoneBtn.addEventListener('click', () => {
   save.hideDone = !save.hideDone;
   tidy();
+  persist();
+  refresh();
+});
+
+autoFinishBtn.addEventListener('click', () => {
+  save.autoFinish = !save.autoFinish;
+  if (selected < 0 && run.canUndo) startFinishing();
+  else stopFinishing();
   persist();
   refresh();
 });

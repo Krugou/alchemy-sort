@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CAPACITY } from '../src/engine';
 import {
-  canPourFrom, colorOf, frozenUnit, hotUnit, isDone, isFinished, isWon, type Level, makeLevel, type Mode, MODES, solveLevel, type State, step,
+  canPourFrom, colorOf, easyEnding, frozenUnit, hotUnit, isDone, isFinished, isWon, type Level, makeLevel, type Mode, MODES, solveLevel, type State, step,
 } from '../src/modes';
 
 const level = (mode: Mode, worlds: number[][][], goals: [number, number][] = [], rest: Partial<Level> = {}): Level =>
@@ -114,3 +114,41 @@ for (const mode of MODES.filter((m) => m !== 'classic')) {
     expect(slowest).toBeLessThan(3000);
   }, 60000);
 }
+
+describe('easy ending', () => {
+  const ending = (mode: Mode, worlds: number[][][]): [number, number][] | null => {
+    const l = level(mode, worlds);
+    return easyEnding(l, l.start);
+  };
+  it('takes over when only the same colours have to be put together', () => {
+    expect(ending('classic', [[[1, 1, 1], [1], []]])).toEqual([[1, 0]]);
+    expect(ending('classic', [[[1, 1, 1, 2], [2, 2, 2], [1]]])).toHaveLength(2);
+    expect(ending('mirror', [[[1, 1], [1, 1]], [[2, 2], [2, 2]]])).toHaveLength(1);
+  });
+  it('leaves decisions, countdowns and long endings to the player', () => {
+    expect(ending('classic', [[[1, 2, 1, 2], [2, 1, 2, 1], [], []]])).toBeNull();
+    expect(ending('volatile', [[[1, 1, 1], [hotUnit(1, 2, 9)], []]])).toBeNull();
+    expect(ending('classic', [[1, 2, 3, 4].flatMap((c) => [[c, c], [c], [c]])])).toBeNull();
+  });
+  it('fuses nothing by itself while there is a choice', () => {
+    const l = level('transmute', [[[0, 0], [1, 1], [0, 0], [1, 1], []]], [[4, 2]]);
+    expect(easyEnding(l, l.start)).toBeNull();
+  });
+  it.each(MODES)('comes up in %s, and wins', (mode) => {
+    let seen = 0;
+    for (let n = 1; n <= 20; n++) {
+      const l = makeLevel(mode, n);
+      let state = l.start;
+      for (const [from, to] of solveLevel(l, state).path!) {
+        state = step(l, state, from, to)!.next;
+        const rest = easyEnding(l, state);
+        if (!rest?.length) continue;
+        seen++;
+        expect(rest.length).toBeLessThanOrEqual(6);
+        expect(isWon(l, rest.reduce((s, [a, b]) => step(l, s, a, b)!.next, state))).toBe(true);
+        break;
+      }
+    }
+    expect(seen).toBeGreaterThan(9);
+  });
+});

@@ -13,6 +13,8 @@ export interface Save {
   music: boolean;
   symbols: boolean;
   hideDone: boolean;
+  /** Pour the last few for the player once they are obvious. */
+  autoFinish: boolean;
   /** Unset until the player chooses, so the browser's language is followed. */
   lang?: Lang;
   progress: Record<Mode, Progress>;
@@ -64,6 +66,7 @@ export function load(): { save: Save; first: boolean } {
       music: settings.music !== false,
       symbols: settings.symbols === true,
       hideDone: settings.hideDone === true,
+      autoFinish: settings.autoFinish !== false,
       lang: isLang(raw?.lang) ? raw.lang : undefined,
       progress,
     },
