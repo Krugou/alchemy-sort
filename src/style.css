@@ -198,9 +198,13 @@ footer { display: grid; justify-items: center; gap: 10px; }
 #played, #version { margin: 6px 0 0; text-align: center; font-size: 13px; line-height: 1.1; color: #6b5131; }
 #played { font-size: 15px; }
 #played span { display: inline-block; margin: 0 8px; }
-#about { display: flex; align-items: center; justify-content: center; gap: 4px 14px; }
+#ask-stats { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 8px; margin-top: 6px; }
+#ask-stats[hidden] { display: none; }
+#ask-stats p { flex: 1 1 240px; margin: 0; font-size: 15px; line-height: 1.15; text-wrap: balance; }
+#ask-stats button { min-height: 44px; padding: 0 14px; border-radius: 4px; font-weight: 700; background: #cfb47c; }
+#about { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 14px; }
 #version { margin: 0; }
-#reset { min-height: 36px; padding: 0 8px; border-radius: 4px; font-size: 14px; color: #6b5131; text-decoration: underline; text-underline-offset: 3px; }
+#reset, #stats { min-height: 36px; padding: 0 8px; border-radius: 4px; font-size: 14px; color: #6b5131; text-decoration: underline; text-underline-offset: 3px; }
 #confirm-reset { width: min(380px, calc(100vw - 24px)); padding: 20px 20px 18px; text-align: center; }
 #confirm-reset h2 { margin: 0 0 8px; font: 400 26px/1.15 'IM Fell English', Georgia, serif; }
 #confirm-reset p { margin: 0 0 16px; text-wrap: balance; }
@@ -208,7 +212,7 @@ footer { display: grid; justify-items: center; gap: 10px; }
 .choices button { flex: 1 1 130px; min-height: 48px; padding: 0 14px; border-radius: 6px; font-weight: 700; background: #cfb47c; }
 .choices #erase { color: #fff6e4; background: #9c2f22; }
 .choices button:focus-visible { outline-color: #7a4a1c; outline-offset: 2px; }
-#reset:focus-visible, #languages button:focus-visible { outline-color: #7a4a1c; }
+#reset:focus-visible, #stats:focus-visible, #ask-stats button:focus-visible, #languages button:focus-visible { outline-color: #7a4a1c; }
 
 /* The tour of the gags borrows the shelf and brings its own controls. */
 .touring header, .touring footer > :not(#tour), .touring .bottle { display: none; }
@@ -219,7 +223,7 @@ footer { display: grid; justify-items: center; gap: 10px; }
 #tour .name { font: 24px/1.2 'IM Fell English', Georgia, serif; }
 
 @media (hover: hover) {
-  #languages button:hover:not([aria-pressed='true']), #reset:hover { background: #dcc795; }
+  #languages button:hover:not([aria-pressed='true']), #reset:hover, #stats:hover { background: #dcc795; }
   .choices #keep:hover { background: #dcc795; }
   .choices #erase:hover { background: #b53a2b; }
   .icon:hover:not(:disabled, #symbols[aria-pressed='true'], #hide-done[aria-pressed='true'], #auto-finish[aria-pressed='true']) { background: #ffffff14; }
@@ -270,9 +274,9 @@ footer { display: grid; justify-items: center; gap: 10px; }
   #languages { margin-top: 6px; padding-top: 4px; }
   /* On either side of the languages, as there is no height to spare. */
   #played { display: grid; align-content: center; justify-items: start; width: 34%; height: 44px; margin-top: -44px; font-size: 14px; white-space: nowrap; }
-  #about { flex-direction: column; align-items: flex-end; gap: 0; width: 34%; height: 44px; margin: -44px 0 0 auto; }
-  #version { padding-right: 8px; }
-  #reset { min-height: 28px; white-space: nowrap; }
+  #about { justify-content: flex-end; align-content: center; gap: 0; width: 34%; height: 44px; margin: -44px 0 0 auto; }
+  #version { flex: 1 0 100%; padding-right: 8px; text-align: right; }
+  #reset, #stats { min-height: 28px; white-space: nowrap; }
   .settings { grid-row: 3; }
   .settings .icon { width: 32px; height: 40px; }
   footer { width: 148px; align-content: center; }

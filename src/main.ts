@@ -2,6 +2,7 @@ import '@fontsource/im-fell-english/latin-400.css';
 import '@fontsource/alegreya-sans/latin-500.css';
 import '@fontsource/alegreya-sans/latin-700.css';
 import './style.css';
+import { allowStats, forget, HAS_STATS, track } from './analytics';
 import { Sound } from './audio';
 import { type Lang, LANGUAGES, type Text, TEXTS, translatePage } from './i18n';
 import {
@@ -483,6 +484,7 @@ function checkWin(): void {
   scene.celebrate();
   if (level % 10 === 0) scene.party();
   sound.win();
+  track('level_end', { level_name: `${mode} ${level}`, mode, level, success: true, pours: run.save().pours.length, extra_bottle: run.extraUsed });
   if (!modesDialog.open) nextBtn.focus({ preventScroll: true });
 }
 
@@ -600,7 +602,10 @@ function renderModes(): void {
     if (m === mode) b.setAttribute('aria-current', 'true');
     b.addEventListener('click', () => {
       modesDialog.close();
-      if (m !== mode) openMode(m);
+      if (m !== mode) {
+        openMode(m);
+        track('select_mode', { mode: m, level });
+      }
       sound.select(3);
     });
     return b;
@@ -617,6 +622,7 @@ function renderModes(): void {
       persist();
       refresh();
       renderModes();
+      renderStats();
       clock();
       $('languages').querySelector<HTMLElement>(`[lang=${l}]`)?.focus();
     });
@@ -640,8 +646,27 @@ function clock(): void {
   }));
 }
 
+/** Asks once; after that a small button shows the answer and changes it. */
+function renderStats(): void {
+  const { stats } = save;
+  $('ask-stats').hidden = !HAS_STATS || touring || stats !== undefined;
+  $('stats').hidden = !HAS_STATS || touring || stats === undefined;
+  $('stats').textContent = stats ? text.page.statsOn : text.page.statsOff;
+}
+function setStats(yes: boolean): void {
+  save.stats = yes;
+  persist();
+  allowStats(yes);
+  renderStats();
+  $('stats').focus();
+}
+$('stats-yes').addEventListener('click', () => setStats(true));
+$('stats-no').addEventListener('click', () => setStats(false));
+$('stats').addEventListener('click', () => setStats(!save.stats));
+
 function showModes(): void {
   renderModes();
+  renderStats();
   clock();
   modesDialog.showModal();
 }
@@ -654,6 +679,7 @@ $('keep').addEventListener('click', () => resetDialog.close());
 resetDialog.addEventListener('click', (e) => { if (e.target === resetDialog) resetDialog.close(); });
 $('erase').addEventListener('click', () => {
   eraseAll();
+  forget();
   location.reload();
 });
 window.addEventListener('storage', (e) => {
@@ -710,6 +736,7 @@ for (const type of ['click', 'keydown']) window.addEventListener(type, () => sou
 sound.setMuted(save.muted);
 sound.setMusic(save.music);
 scene.symbols = save.symbols;
+if (save.stats && !touring) allowStats(true);
 setLang(lang);
 openMode(mode);
 new ResizeObserver(() => relayout()).observe(stage);

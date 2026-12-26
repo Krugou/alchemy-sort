@@ -39,6 +39,7 @@ Krugou's Alchemy Sort is a potion-sorting puzzle in TypeScript, Vite and Canvas 
 | `src/music.ts` | The background music: a written score for each mode and its synthesised instruments |
 | `src/playtime.ts` | Counting the time played, today and in total. Pure: no DOM access. |
 | `src/storage.ts` | Loading, validating and saving progress |
+| `src/analytics.ts` | Google Analytics, loaded only after the player allows it. The ID is in `.env.production`; without one, as in development, all of it is off |
 | `src/main.ts` | Game state, input and page controls |
 
 ## Rules to keep
@@ -51,5 +52,5 @@ Krugou's Alchemy Sort is a potion-sorting puzzle in TypeScript, Vite and Canvas 
 - A new gag also goes into `GAGS` in `src/gag-texts.ts`, the tour in `src/showcase.ts`, and `docs/gags.md` with a picture. `test/gags.test.ts` checks the text and pictures.
 - Keep `base: './'` in `vite.config.ts`, or assets will break under the Pages sub-path.
 - All text the player sees or a screen reader speaks lives in `src/i18n.ts` (for the gag tour, `src/gag-texts.ts`), in every language. Never hard-code it elsewhere; fixed text in `index.html` uses `data-text`, `data-label` and `data-title`.
-- No external audio, image or font requests. Sounds and music are synthesised and fonts are bundled.
+- No external audio, image or font requests. Google Analytics is the only outside service, and nothing may reach it before the player has said yes. Sounds and music are synthesised and fonts are bundled.
 - Each bottle on the canvas has a transparent `<button>` over it for touch, keyboard and screen readers. Keep them aligned and labelled.

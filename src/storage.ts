@@ -19,6 +19,8 @@ export interface Save {
   autoFinish: boolean;
   /** Unset until the player chooses, so the browser's language is followed. */
   lang?: Lang;
+  /** Whether statistics may be collected. Unset until the player answers. */
+  stats?: boolean;
   progress: Record<Mode, Progress>;
 }
 
@@ -70,6 +72,7 @@ export function load(): { save: Save; first: boolean } {
       hideDone: settings.hideDone === true,
       autoFinish: settings.autoFinish !== false,
       lang: isLang(raw?.lang) ? raw.lang : undefined,
+      stats: typeof raw?.stats === 'boolean' ? raw.stats : undefined,
       progress,
     },
   };

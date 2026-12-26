@@ -76,10 +76,16 @@
     <dialog id="modes" aria-labelledby="modes-title">
       <h1 id="modes-title">Krugou's Alchemy Sort</h1>
       <div id="mode-list"></div>
+      <div id="ask-stats" role="group" aria-labelledby="stats-text" hidden>
+        <p id="stats-text" data-text="statsAsk">May the game collect play statistics? It uses Google Analytics and its cookies.</p>
+        <button id="stats-yes" type="button" data-text="statsYes">Allow</button>
+        <button id="stats-no" type="button" data-text="statsNo">No thanks</button>
+      </div>
       <div id="languages" role="group" aria-label="Language" data-label="language"></div>
       <p id="played"></p>
       <div id="about">
         <p id="version"></p>
+        <button id="stats" type="button" hidden></button>
         <button id="reset" type="button" data-text="reset">Reset all data</button>
       </div>
     </dialog>
