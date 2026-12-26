@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CAPACITY } from '../src/engine';
 import {
-  canPourFrom, colorOf, frozenUnit, hotUnit, isFinished, isWon, type Level, makeLevel, type Mode, MODES, solveLevel, type State, step,
+  canPourFrom, colorOf, frozenUnit, hotUnit, isDone, isFinished, isWon, type Level, makeLevel, type Mode, MODES, solveLevel, type State, step,
 } from '../src/modes';
 
 const level = (mode: Mode, worlds: number[][][], goals: [number, number][] = [], rest: Partial<Level> = {}): Level =>
@@ -37,6 +37,10 @@ describe('mirror', () => {
     expect(step(l, l.start, 1, 0)!.moves.map(Boolean)).toEqual([true, false]);
     const none = level('mirror', [[[1], [2]], [[1], [2]]]);
     expect(step(none, none.start, 0, 1)).toBeNull();
+  });
+  it('is done with a bottle only when both sides are finished', () => {
+    const l = level('mirror', [[[1, 1, 1, 1], [2, 2, 2, 2]], [[1, 1, 1, 1], [2, 2, 2]]]);
+    expect([0, 1].map((i) => isDone(l, l.start, i))).toEqual([true, false]);
   });
 });
 

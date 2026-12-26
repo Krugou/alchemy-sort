@@ -17,6 +17,8 @@ interface View {
   slosh: number;
   shake: number;
   cork: number;
+  /** 1 on the shelf, 0 once put away. */
+  shown: number;
   /** Time left of the swirl after two colours fuse, and which colours to swirl. */
   swirl: number;
   swirlColors: [number, number];
@@ -77,6 +79,8 @@ export class Scene {
   taps: number[] = [];
   /** Lay the shelves out as one winding line, joined by a copper pipe, so that neighbours always stand side by side. */
   piped = false;
+  /** Finished bottles taken off the shelves. The others close up around them. */
+  away: boolean[] = [];
   /** Pours made so far, for the countdown on volatile layers. */
   pourCount = 0;
   isCorked: (world: number, i: number) => boolean = () => false;
@@ -129,7 +133,8 @@ export class Scene {
       c.height = Math.round(this.h * this.dpr);
     }
 
-    const n = this.worlds[0].bottles.length;
+    const shown = this.worlds[0].bottles.flatMap((_, i) => (this.away[i] ? [] : [i]));
+    const n = Math.max(1, shown.length);
     const mirrored = this.worlds.length > 1;
     const rowUnits = mirrored ? MIRROR_ROW_UNITS : ROW_UNITS;
     let rows = 1;
@@ -141,7 +146,7 @@ export class Scene {
     const s = this.s;
     const rowH = Math.min(stage.h / rows, rowUnits * s * 1.18);
     const top = stage.y + (stage.h - rowH * rows) / 2;
-    const homes: Home[] = [];
+    const spots: Home[] = [];
     this.rowYs = [];
     let left = n;
     let widest = 0;
@@ -154,16 +159,19 @@ export class Scene {
       widest = Math.max(widest, pitch * inRow);
       for (let k = 0; k < inRow; k++) {
         const c = this.piped && r % 2 ? inRow - 1 - k : k;
-        homes.push({ x: stage.x + stage.w / 2 + (c - (inRow - 1) / 2) * pitch, y });
+        spots.push({ x: stage.x + stage.w / 2 + (c - (inRow - 1) / 2) * pitch, y });
       }
     }
+    // A bottle that is away stays where it was, out of sight.
+    const homes = this.worlds[0].bottles.map((_, i) =>
+      (this.away[i] ? this.worlds[0].homes[i] ?? spots[0] : spots[shown.indexOf(i)]));
     this.worlds.forEach((world) => {
       world.homes = world.sign === 1 ? homes : homes.map(({ x, y }) => ({ x, y: -(y + this.thickness) }));
       world.homes.forEach((home, i) => {
         world.views[i] ??= {
-          x: home.x, y: home.y - s * 0.8, lift: 0, liftV: 0, slosh: 1, shake: 0, cork: 0, swirl: 0, swirlColors: [0, 0],
+          x: home.x, y: home.y - s * 0.8, lift: 0, liftV: 0, slosh: 1, shake: 0, cork: 0, shown: this.away[i] ? 0 : 1, swirl: 0, swirlColors: [0, 0],
         };
-        if (!glide) Object.assign(world.views[i], home);
+        if (!glide || world.views[i].shown < 0.02) Object.assign(world.views[i], home);
       });
     });
 
@@ -173,7 +181,7 @@ export class Scene {
       ? { x: stage.x + stage.w - Math.min(margin / 2, 170), y: shelf, s: Math.min(s, 30) }
       : null;
     this.paintBackground(margin > 130 ? stage.x + Math.min(margin / 2, 170) : null);
-    if (this.piped) this.paintPipe(homes);
+    if (this.piped) this.paintPipe(spots);
 
     return homes.map(({ x, y }) => ({
       x: x - 1.3 * s, y: y + (MOUTH_Y - 0.5) * s, w: 2.6 * s, h: (mirrored ? 13.4 : 6.8) * s,
@@ -263,11 +271,12 @@ export class Scene {
       v.slosh *= Math.exp(-dt * 2.6);
       v.shake = Math.max(0, v.shake - dt * 2.8);
       v.swirl = Math.max(0, v.swirl - dt);
+      v.shown = lerp(v.shown, this.away[i] ? 0 : 1, k);
 
       const corked = this.isCorked(w, i) && !this.pours.some((p) => p.world === w && p.to === i);
       if (!corked) v.cork = 0;
       else if (v.cork < 1) {
-        if (v.cork === 0) {
+        if (v.cork === 0 && !this.away[i]) {
           this.onCork();
           this.burst(w, i, LIQUIDS[colorOf(bottles[i][0])].hex, 14);
         }
@@ -472,7 +481,7 @@ export class Scene {
 
   private drawResting(w: number, i: number): void {
     const v = this.worlds[w].views[i];
-    if (!v) return;
+    if (!v || v.shown < 0.02) return;
     const s = this.s;
     const shake = this.reduced.matches ? 0 : Math.sin(v.shake * 26) * v.shake * 0.16 * s;
     const runs = this.contents(w, i);
@@ -481,6 +490,7 @@ export class Scene {
 
     // Coloured light on the shelf, and a halo while the bottle is held or finished.
     const g = this.ctx;
+    g.globalAlpha = v.shown;
     g.save();
     g.translate(v.x, v.y);
     g.scale(1, 0.16);
@@ -493,6 +503,7 @@ export class Scene {
     const halo = Math.max(clamp01(v.lift / 0.55), v.cork * 0.4);
     if (halo > 0.01) this.halo(v.x, y - 2.9 * s, color, halo);
     this.drawBottle(v.x + shake, y, 0, runs, w, i, v.cork);
+    g.globalAlpha = 1;
   }
 
   private halo(x: number, y: number, color: string, strength: number): void {
@@ -700,7 +711,8 @@ export class Scene {
       const u = clamp01(cork * 1.5);
       const drop = (1 - u * u) * 1.6 - Math.sin(clamp01(cork * 3 - 2) * Math.PI) * 0.09;
       const cy = MOUTH_Y - 0.42 - drop;
-      g.globalAlpha = clamp01(cork * 5);
+      const alpha = g.globalAlpha;
+      g.globalAlpha = alpha * clamp01(cork * 5);
       const body = g.createLinearGradient(-0.6, 0, 0.6, 0);
       body.addColorStop(0, '#8a5f38');
       body.addColorStop(0.35, '#d3a36b');
@@ -714,7 +726,7 @@ export class Scene {
       g.fill();
       g.fillStyle = 'rgba(255,236,200,.45)';
       g.fillRect(-0.62, cy, 1.24, 0.09);
-      g.globalAlpha = 1;
+      g.globalAlpha = alpha;
     }
     g.fillStyle = 'rgba(206,236,222,.3)';
     g.strokeStyle = 'rgba(232,250,240,.7)';

@@ -9,6 +9,7 @@ A cosy potion-sorting puzzle for the browser. Pour the layered liquids until eve
 - Classic runs from 3 to 12 colours. Every level in every mode is checked by a solver, so it can always be finished without help.
 - Undo is unlimited, and you can add one extra empty bottle per level.
 - Progress is saved in your browser. Symbols can be shown on the liquids to tell colours apart.
+- Finished bottles can be hidden, which leaves more room for the rest. They return when the level is won.
 - Quiet background music with a different tune for each mode, and its own button. The speaker button mutes everything.
 - In English and Finnish. The game follows your browser's language, and you can switch in the mode menu.
 - Keyboard: Tab and Enter to play, U to undo, Esc to put a bottle down.

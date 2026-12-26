@@ -5,7 +5,7 @@ import './style.css';
 import { Sound } from './audio';
 import { type Lang, LANGUAGES, type Text, TEXTS, translatePage } from './i18n';
 import {
-  canPourFrom, cardOf, colorOf, hotAt, hotTarget, isFinished, isFrozen, isHot, isWon, type Mode, MODES, RECIPES, solveLevel, usefulSteps,
+  canPourFrom, cardOf, colorOf, hotAt, hotTarget, isDone, isFinished, isFrozen, isHot, isWon, type Mode, MODES, RECIPES, solveLevel, usefulSteps,
 } from './modes';
 import { HIDDEN, LIQUIDS, PEARL } from './palette';
 import { Run } from './run';
@@ -26,6 +26,7 @@ const nextLevel = $<HTMLButtonElement>('next-level');
 const muteBtn = $<HTMLButtonElement>('mute');
 const musicBtn = $<HTMLButtonElement>('music');
 const symbolsBtn = $<HTMLButtonElement>('symbols');
+const hideDoneBtn = $<HTMLButtonElement>('hide-done');
 const modesDialog = $<HTMLDialogElement>('modes');
 
 const { save, first } = load();
@@ -160,6 +161,7 @@ function refresh(): void {
   muteBtn.setAttribute('aria-pressed', String(save.muted));
   musicBtn.setAttribute('aria-pressed', String(save.music && !save.muted));
   symbolsBtn.setAttribute('aria-pressed', String(save.symbols));
+  hideDoneBtn.setAttribute('aria-pressed', String(save.hideDone));
   bottleButtons.forEach((b, i) => {
     b.setAttribute('aria-label', describe(i));
     b.setAttribute('aria-pressed', String(i === selected));
@@ -167,6 +169,18 @@ function refresh(): void {
   renderRecipe();
   const line = prompt();
   if (message.textContent !== line) message.textContent = line;
+}
+
+/** Finished bottles to keep off the shelves. A won level shows them all again. */
+const doneBottles = (landing = -1): boolean[] => run.bottles.map((_, i) =>
+  save.hideDone && !won && i !== landing && !scene.isPouringTo(i) && isDone(run.level, run.state, i));
+
+/** Put finished bottles away, or bring them back; `landing` is about to be poured into. */
+function tidy(landing = -1): void {
+  const away = doneBottles(landing);
+  if (away.every((a, i) => a === !!scene.away[i])) return;
+  scene.away = away;
+  relayout(true);
 }
 
 function relayout(glide = false): void {
@@ -187,6 +201,14 @@ function relayout(glide = false): void {
       left: `${r.x - area.x}px`, top: `${r.y - area.y}px`, width: `${r.w}px`, height: `${r.h}px`,
     });
   });
+  // Keyboard players carry on from the nearest bottle that is still there.
+  const held = bottleButtons.findIndex((b) => b === document.activeElement);
+  if (scene.away[held]) {
+    const near = bottleButtons.map((_, i) => i).filter((i) => !scene.away[i])
+      .sort((a, b) => Math.abs(a - held) - Math.abs(b - held))[0];
+    bottleButtons[near]?.focus({ preventScroll: true });
+  }
+  bottleButtons.forEach((b, i) => { b.hidden = !!scene.away[i]; });
 }
 
 function openLevel(nextMode: Mode, n: number, saved?: Run | null): void {
@@ -202,6 +224,7 @@ function openLevel(nextMode: Mode, n: number, saved?: Run | null): void {
   scene.taps = run.level.taps;
   scene.piped = mode === 'frost';
   scene.setBottles(run.state.worlds, true);
+  scene.away = doneBottles();
   checkLost();
   persist();
   renderRecipe();
@@ -250,6 +273,7 @@ function tap(i: number): void {
   } else if (selected === i) {
     selected = -1;
     sound.deselect();
+    tidy();
   } else {
     const from = selected;
     const before = count(i);
@@ -257,12 +281,15 @@ function tap(i: number): void {
     if (s) {
       selected = -1;
       if (s.moves.some((m) => m?.fuse)) scene.finishPours(i);
+      tidy(i);
       const at = run;
       const { delay, duration } = scene.pour(s.moves, s.poured, () => {
         if (at !== run) return;
         scene.settle(run.state.worlds);
         renderRecipe();
         checkWin();
+        // Let the cork drop first, and never move the shelves under a player about to pour.
+        setTimeout(() => { if (at === run && selected < 0) tidy(); }, 500);
       });
       s.moves.forEach((m, w) => { if (!m) scene.shake(from, w); });
       if (s.changed.length) {
@@ -299,6 +326,7 @@ function checkWin(): void {
   selected = -1;
   persist();
   refresh();
+  tidy();
   scene.celebrate();
   sound.win();
   if (!modesDialog.open) nextBtn.focus({ preventScroll: true });
@@ -311,7 +339,8 @@ function undo(): void {
   selected = -1;
   lighting = false;
   scene.setBottles(run.state.worlds, false);
-  relayout();
+  scene.away = doneBottles();
+  relayout(true);
   sound.undo();
   checkLost();
   persist();
@@ -328,6 +357,7 @@ extraBtn.addEventListener('click', () => {
   if (won) return;
   run.addBottle();
   scene.setBottles(run.state.worlds, false);
+  scene.away = doneBottles();
   relayout(true);
   sound.addBottle();
   checkLost();
@@ -364,6 +394,13 @@ musicBtn.addEventListener('click', () => {
 });
 symbolsBtn.addEventListener('click', () => {
   save.symbols = scene.symbols = !save.symbols;
+  persist();
+  refresh();
+});
+
+hideDoneBtn.addEventListener('click', () => {
+  save.hideDone = !save.hideDone;
+  tidy();
   persist();
   refresh();
 });
@@ -418,6 +455,7 @@ window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && (selected >= 0 || lighting)) {
     selected = -1;
     lighting = false;
+    tidy();
     refresh();
   } else if (e.key.toLowerCase() === 'u' || (e.key.toLowerCase() === 'z' && (e.ctrlKey || e.metaKey))) {
     e.preventDefault();

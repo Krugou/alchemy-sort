@@ -90,6 +90,10 @@ export function isFinished(level: Level, state: State, world: number, i: number)
   return have === (level.goals.get(b[0]) ?? 0) * CAPACITY;
 }
 
+/** Nothing left to do with this bottle, on any side. */
+export const isDone = (level: Level, state: State, i: number): boolean =>
+  state.worlds.every((_, w) => isFinished(level, state, w, i));
+
 export const isWon = (level: Level, state: State): boolean =>
   state.worlds.every((bs, w) => bs.every((b, i) => !b.length || isFinished(level, state, w, i)));
 
