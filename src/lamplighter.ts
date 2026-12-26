@@ -1,5 +1,7 @@
+import { holidayOn, today } from './calendar';
+
 /** The small person who looks after the shelf, dressed for the time of year. */
-export type Hat = 'cap' | 'santa' | 'student' | 'flowers' | 'nightcap';
+export type Hat = 'cap' | 'santa' | 'elf' | 'tophat' | 'student' | 'flowers' | 'nightcap';
 
 export interface Pose {
   x: number;
@@ -33,12 +35,15 @@ export function sprout(): void { sprouted = performance.now() / 1000; }
 /** When everybody should be in bed. */
 export const isNight = (date: Date): boolean => date.getHours() < 5;
 
-/** A nightcap in the small hours. Otherwise Santa hats in December, student caps for Vappu and flower crowns at Midsummer, as in Finland. */
+/** A nightcap in the small hours. Otherwise a Santa hat from December until Epiphany,
+ *  when Christmas ends and it turns green for the last week until St Knut's Day. A top hat on Independence Day, student caps for Vappu and flower crowns at Midsummer, as in Finland. */
 export function hatFor(date: Date): Hat {
   if (isNight(date)) return 'nightcap';
   const month = date.getMonth() + 1;
   const day = date.getDate();
-  if (month === 12) return 'santa';
+  if (holidayOn(date) === 'independence') return 'tophat';
+  if (month === 12 || (month === 1 && day < 6)) return 'santa';
+  if (month === 1 && day <= 13) return 'elf';
   if ((month === 4 && day === 30) || (month === 5 && day === 1)) return 'student';
   if (month === 6) {
     // Midsummer Day is the Saturday from the 20th to the 26th; the party starts on Friday.
@@ -49,7 +54,7 @@ export function hatFor(date: Date): Hat {
   return 'cap';
 }
 
-export function drawLamplighter(g: CanvasRenderingContext2D, pose: Pose, hat = hatFor(new Date())): void {
+export function drawLamplighter(g: CanvasRenderingContext2D, pose: Pose, hat = hatFor(today())): void {
   const { stride, mood } = pose;
   const smug = mood === 'smug';
   const pyjamas = hat === 'nightcap';
@@ -172,8 +177,13 @@ function drawHat(g: CanvasRenderingContext2D, hat: Hat, line: Line, dot: (color:
     g.closePath();
     g.fill();
   };
-  if (hat === 'santa') {
-    g.fillStyle = '#c8372f';
+  if (hat === 'tophat') {
+    g.fillStyle = '#1b1f26';
+    g.fillRect(-0.26, -2.5, 0.52, 0.65);
+    line('#1f4e9c', 0.1, -0.21, -1.96, 0.21, -1.96);
+    line('#1b1f26', 0.09, -0.42, -1.85, 0.42, -1.85);
+  } else if (hat === 'santa' || hat === 'elf') {
+    g.fillStyle = hat === 'elf' ? '#3f8a4c' : '#c8372f';
     g.beginPath();
     g.moveTo(0.29, -1.84);
     g.bezierCurveTo(0.24, -2.3, -0.1, -2.5, -0.42, -2.2);

@@ -56,7 +56,7 @@ export class Bedtime {
     if (this.visit === 'ask') {
       const up = staying ? ease(clamp01(t / 0.4)) : 0;
       drawLamplighter(g, { x: this.x, left: this.phase !== 'leave', stride, hop: 0, mood: 'calm', hand: up ? [0.42, -1.2 - up * 0.35] : [0.3, -0.95] });
-      if (up) drawSign(g, words, up, this.x, room);
+      if (up) drawSign(g, words, up, this.x - 0.42, room + 0.42);
       return;
     }
     const sitting = staying && t > 0.5;
@@ -112,20 +112,22 @@ export class Bedtime {
   }
 }
 
-function drawSign(g: CanvasRenderingContext2D, words: string, up: number, x: number, room: number): void {
+/** A sign on a pole at x, with `room` to the right of it and `space` to the left. Without a pole it hangs in the air. */
+export function drawSign(g: CanvasRenderingContext2D, words: string, up: number, x: number, room: number, height = 2.45 + up * 0.55, pole = true, space = Infinity): void {
   g.save();
   g.font = "400 15px 'IM Fell English', Georgia, serif";
   const wide = g.measureText(words).width * 0.05 + 0.5;
-  // They face left, so the pole is on that side.
-  g.translate(x - 0.42, -2.45 - up * 0.55);
+  g.translate(x, -height);
   g.strokeStyle = '#8a6238';
   g.lineWidth = 0.09;
   g.beginPath();
-  g.moveTo(0, 1.6);
-  g.lineTo(0, 0);
+  if (pole) {
+    g.moveTo(0, 1.6);
+    g.lineTo(0, 0);
+  }
   g.stroke();
   g.scale(up, up);
-  g.translate(Math.min(0, room - wide / 2 - 0.2), 0);
+  g.translate(Math.max(wide / 2 + 0.2 - space, Math.min(0, room - wide / 2 - 0.2)), 0);
   g.rotate(-0.04);
   g.fillStyle = '#e9d6a8';
   g.beginPath();

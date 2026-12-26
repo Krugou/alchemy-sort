@@ -7,6 +7,8 @@ import { Bedtime, type Visit } from './bedtime';
 import { type Guest, POTENT, SideEffect } from './fumes';
 import { drawStamp, Inspector, RANDOM_CHECK } from './inspector';
 import { BORED, drawBack, drawLegs, drawWatch, LATE, SULK, sulking } from './moods';
+import { type Holiday, holidayOn, today } from './calendar';
+import { AGAIN, Festival, FIRST, type Hall } from './festival';
 import { BY_RIBBON, HOLE, Mouse } from './mouse';
 import { Snails } from './snails';
 import { Reflection } from './reflection';
@@ -121,6 +123,9 @@ export class Scene {
   private notice: Bedtime | null = null;
   private noticeDue: Visit | null = null;
   private effect: SideEffect | null = null;
+  private festival: Festival | null = null;
+  /** Seconds until the next show, on a holiday. */
+  private showIn = FIRST;
   readonly mouse = new Mouse();
   /** Chances the mouse has had during this quiet spell, and during this nap. */
   private squeezed = { quiet: false, nap: false };
@@ -169,8 +174,9 @@ export class Scene {
   onHiccup: () => void = () => {};
   onFaint: () => void = () => {};
   onEffect: () => void = () => {};
+  onFestival: (holiday: Holiday) => void = () => {};
   /** Written on the lamplighter's sign, and on the inspector's label. */
-  words = { still: '', approved: '' };
+  words = { still: '', approved: '', festival: {} as Record<Holiday, string> };
   /** Something covers the shelf, so visitors had better wait. */
   isCovered: () => boolean = () => false;
   reduced = matchMedia('(prefers-reduced-motion: reduce)');
@@ -315,7 +321,7 @@ export class Scene {
   }
 
   /** Somebody is out on the shelf already. There is only one lamplighter. */
-  private get occupied(): boolean { return !!this.errand || this.helper.here || !!this.troupe || !!this.inspector || !!this.notice || !!this.effect; }
+  private get occupied(): boolean { return !!this.errand || this.helper.here || !!this.troupe || !!this.inspector || !!this.notice || !!this.effect || !!this.festival; }
 
   /** Every tenth level: the household takes a bow, if there is a stage for it. */
   party(): void { this.partyDue = this.stage.w >= STAGE * 14; }
@@ -333,7 +339,10 @@ export class Scene {
 
   /** A bottle has just been corked: somebody may take an interest. */
   private corked(i: number): void {
-    if (this.reduced.matches || this.age < 1 || this.worlds.length > 1) return;
+    if (this.reduced.matches || this.age < 1) return;
+    // Fireworks, on phones as well
+    if (holidayOn(today()) === 'newyear') for (const k of [0, 2, 4, 6]) this.burst(0, i, LIQUIDS[k].hex, 14);
+    if (this.worlds.length > 1) return;
     const luck = Math.random();
     if (luck < POTENT) this.release(i);
     else if (luck < POTENT + RANDOM_CHECK) this.inspect();
@@ -382,6 +391,29 @@ export class Scene {
     return (side === 1 ? this.w - x : x) / this.personSize + 1.5;
   }
   private get spareEdge(): number { return this.spare ? (this.w - this.spare.x) / this.spare.s + 2.5 : 0; }
+
+  private get hall(): Hall {
+    const s = this.personSize;
+    const y = this.rowYs[this.rowYs.length - 1];
+    return { half: this.w / 2 / s, at: ((this.spare?.x ?? 0) - this.w / 2) / s, top: y / s };
+  }
+
+  private stepFestival(dt: number, still: boolean): void {
+    const { festival } = this;
+    if (festival) {
+      if (this.needsHelp || this.flame.out) festival.hurry();
+      festival.step(dt, this.hall);
+      if (festival.done || !this.spare || !this.roomy) this.festival = null;
+      return;
+    }
+    const holiday = holidayOn(today());
+    this.showIn -= dt;
+    if (!holiday || this.showIn > 0 || still || !this.free || !this.spare || !this.roomy || this.needsHelp || this.isCovered() || this.noticeDue) return;
+    if (Festival.needsCat(holiday) && this.cat.phase !== 'away') return;
+    this.showIn = AGAIN;
+    this.festival = new Festival(holiday);
+    this.festival.onCue = () => this.onFestival(holiday);
+  }
 
   private stepGuests(dt: number, still: boolean): void {
     const { inspector, effect, notice, spare, mouse, cat, pile } = this;
@@ -443,7 +475,7 @@ export class Scene {
     if (this.troupe?.done) this.troupe = null;
 
     const fits = !!this.spare && !this.flame.out && !this.flame.person && !this.errand && !this.troupe
-      && !this.inspector && !this.notice && !this.effect;
+      && !this.inspector && !this.notice && !this.effect && !this.festival;
     const spare = this.spare ?? { x: 0, s: 1 };
     this.helper.step(dt, this.needsHelp && fits, (this.w - spare.x) / spare.s + 1.5, still);
 
@@ -474,8 +506,9 @@ export class Scene {
     }
 
     this.stepGuests(dt, still);
+    this.stepFestival(dt, still);
 
-    this.books.night = isNight(new Date());
+    this.books.night = isNight(today());
     this.books.reading = cat.slept > 20 && cat.spot === 'books';
     this.books.push = cat.push;
     this.books.step(dt, cat.phase === 'away');
@@ -898,6 +931,11 @@ export class Scene {
       const mouth = { x: (home.x - x) / s, y: (home.y + (MOUTH_Y - 0.5) * this.s - y) / s };
       this.inUnits(this.spare, () => this.effect!.draw(g, mouth, this.now));
     }
+    if (this.festival) {
+      const { festival, hall } = this;
+      const place = { x: this.w / 2, y: this.rowYs[this.rowYs.length - 1], s: this.personSize };
+      this.inUnits(place, () => festival.draw(g, hall, this.now, this.words.festival[festival.holiday]));
+    }
     if (this.inspector) {
       const { bottle, side } = this.inspector;
       const x = this.inspectorX(bottle, side);
@@ -1032,7 +1070,8 @@ export class Scene {
     const color = runs.length ? LIQUIDS[runs[runs.length - 1][0]].hex : '#cfe6da';
     // A hiccup is a small hop; the tilt stays below what counts as pouring.
     const hic = this.reduced.matches ? 0 : v.hic / 0.8;
-    const y = v.y - (v.lift + Math.max(0, Math.sin((1 - hic) * Math.PI * 3)) * hic * 0.42) * s;
+    const afloat = (this.festival?.floating ?? 0) * (0.55 + 0.25 * Math.sin(this.now * 1.7 + i * 1.3));
+    const y = v.y - (v.lift + afloat + Math.max(0, Math.sin((1 - hic) * Math.PI * 3)) * hic * 0.42) * s;
     const dizzy = clamp01(v.dizzy / 0.6);
     const wobble = Math.sin(hic * 24) * hic * 0.045 + (this.reduced.matches ? 0 : Math.sin(this.now * 5 + i) * 0.03 * dizzy * (1 - hic));
 

@@ -173,6 +173,15 @@ export class Sound {
     this.tone(700, 0, 0.4, 0.07, 240, 'triangle');
     this.tone(110, 0.42, 0.2, 0.35, 48);
   }
+  /** Up with a whistle, and a bang a second later. */
+  rocket(): void {
+    this.tone(500, 0, 0.95, 0.05, 2100);
+    this.tone(120, 1, 0.35, 0.3, 42);
+    for (let k = 0; k < 8; k++) this.tone(1800 + ((k * 5) % 7) * 260, 1.1 + k * 0.06, 0.05, 0.03);
+  }
+  bells(): void { for (let k = 0; k < 14; k++) this.glass(k % 2 ? 2350 : 2640, k * 0.17, k % 4 ? 0.02 : 0.035, 0.16); }
+  /** Mosquitoes. */
+  buzz(): void { [0, 0.5, 1.1].forEach((at, k) => this.tone(610 + k * 45, at, 0.7, 0.03, 680 - k * 60, 'triangle')); }
   /** A side effect taking hold. */
   poof(): void {
     this.breath(500, 1800, 0.4, 0.1, 'bandpass');

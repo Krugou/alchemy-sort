@@ -6,6 +6,7 @@ const timeIn = (hour: string) => (s: number): string => {
   const [h, m] = hoursAndMinutes(s);
   return [h ? `${h}\u00a0${hour}` : '', m || !h ? `${m}\u00a0min` : ''].filter(Boolean).join('\u00a0');
 };
+import type { Holiday } from './calendar';
 import type { Mode } from './modes';
 
 const en = {
@@ -97,6 +98,22 @@ const en = {
   /** On the lamplighter's sign after an hour, and on the inspector's label. */
   still: 'Still here?',
   approved: 'Approved',
+  /** On the sign over what happens on each public holiday. */
+  festival: {
+    newyear: 'Happy New Year!',
+    epiphany: 'Christmas is over!',
+    goodfriday: 'A very long Friday',
+    easter: 'Happy Easter!',
+    eastermonday: 'Happy Easter Monday!',
+    vappu: 'Happy Vappu!',
+    ascension: 'Ascension Day',
+    whitsun: 'No sweetheart this Whitsun',
+    midsummer: 'Happy Midsummer!',
+    allsaints: "All Saints' Day",
+    independence: 'Independence Day reception',
+    christmas: 'Wool socks. Again.',
+    boxing: 'Boxing Day sleigh ride',
+  } as Record<Holiday, string>,
   version: (v: string) => `Version ${v}`,
   time: timeIn('h'),
   playedToday: 'Played today',
@@ -203,6 +220,21 @@ const fi: Text = {
   bed: 'Nukkumaan!',
   still: 'Vieläkö täällä?',
   approved: 'Hyväksytty',
+  festival: {
+    newyear: 'Hyvää uutta vuotta!',
+    epiphany: 'Loppiainen: joulu loppui!',
+    goodfriday: 'Pitkäperjantai',
+    easter: 'Virpoi, varpoi!',
+    eastermonday: 'Hyvää pääsiäistä!',
+    vappu: 'Hauskaa vappua!',
+    ascension: 'Helatorstai',
+    whitsun: 'Ei heilaa helluntaina',
+    midsummer: 'Hyvää juhannusta!',
+    allsaints: 'Pyhäinpäivä',
+    independence: 'Linnan juhlat',
+    christmas: 'Villasukat. Taas.',
+    boxing: 'Tapaninajelu',
+  },
   version: (v: string) => `Versio ${v}`,
   time: timeIn('t'),
   playedToday: 'Pelattu tänään',

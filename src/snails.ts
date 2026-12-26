@@ -79,58 +79,58 @@ export class Snails {
       g.save();
       g.translate(way(this.at[k]), y - k * 0.12 * s);
       g.scale(s, s);
-      this.drawSnail(g, SHELLS[k], now + k * 1.7, k === this.winner);
+      drawSnail(g, SHELLS[k], this.out, now + k * 1.7, k === this.winner);
       g.restore();
     });
   }
+}
 
-  private drawSnail(g: CanvasRenderingContext2D, [shell, dark]: string[], now: number, proud: boolean): void {
-    const { out } = this;
-    const stretch = 1 + Math.sin(now * 3) * 0.07 * out;
-    g.lineCap = 'round';
-    if (out > 0.02) {
-      g.strokeStyle = '#d8c79a';
-      g.lineWidth = 0.26;
-      g.beginPath();
-      g.moveTo(-0.75 * out * stretch, -0.13);
-      g.lineTo(0.6 * out * stretch, -0.13);
-      g.quadraticCurveTo(0.9 * out * stretch, -0.15, 0.92 * out * stretch, -0.5 * out);
-      g.stroke();
-      const x = 0.92 * out * stretch;
-      g.lineWidth = 0.06;
-      for (const [dx, dy] of [[0.02, -0.42], [0.25, -0.34]]) {
-        const sway = Math.sin(now * 2 + dx * 9) * 0.05;
-        g.beginPath();
-        g.moveTo(x, -0.52 * out);
-        g.lineTo(x + (dx + sway) * out, (-0.52 + dy) * out);
-        g.stroke();
-        g.fillStyle = '#20150e';
-        g.beginPath();
-        g.arc(x + (dx + sway) * out, (-0.52 + dy) * out, 0.065, 0, TAU);
-        g.fill();
-      }
-    }
-    g.fillStyle = shell;
+/** Facing right. `out` is how much of it is outside the shell. */
+export function drawSnail(g: CanvasRenderingContext2D, [shell, dark]: string[], out: number, now: number, proud: boolean): void {
+  const stretch = 1 + Math.sin(now * 3) * 0.07 * out;
+  g.lineCap = 'round';
+  if (out > 0.02) {
+    g.strokeStyle = '#d8c79a';
+    g.lineWidth = 0.26;
     g.beginPath();
-    g.arc(-0.08, -0.5 + (1 - out) * 0.06, 0.46, 0, TAU);
-    g.fill();
-    g.strokeStyle = dark;
-    g.lineWidth = 0.08;
-    g.beginPath();
-    for (let a = 0; a < 11; a += 0.35) {
-      const r = 0.035 * a;
-      g.lineTo(-0.08 + Math.cos(a) * r, -0.5 + (1 - out) * 0.06 + Math.sin(a) * r);
-    }
+    g.moveTo(-0.75 * out * stretch, -0.13);
+    g.lineTo(0.6 * out * stretch, -0.13);
+    g.quadraticCurveTo(0.9 * out * stretch, -0.15, 0.92 * out * stretch, -0.5 * out);
     g.stroke();
-    if (proud) {
-      // A laurel wreath, worn on the shell
-      g.fillStyle = '#f3cf4e';
-      for (let k = 0; k < 7; k++) {
-        const a = Math.PI + (k / 6) * Math.PI;
-        g.beginPath();
-        g.ellipse(-0.08 + Math.cos(a) * 0.48, -0.55 + Math.sin(a) * 0.48, 0.14, 0.06, a + 1.1, 0, TAU);
-        g.fill();
-      }
+    const x = 0.92 * out * stretch;
+    g.lineWidth = 0.06;
+    for (const [dx, dy] of [[0.02, -0.42], [0.25, -0.34]]) {
+      const sway = Math.sin(now * 2 + dx * 9) * 0.05;
+      g.beginPath();
+      g.moveTo(x, -0.52 * out);
+      g.lineTo(x + (dx + sway) * out, (-0.52 + dy) * out);
+      g.stroke();
+      g.fillStyle = '#20150e';
+      g.beginPath();
+      g.arc(x + (dx + sway) * out, (-0.52 + dy) * out, 0.065, 0, TAU);
+      g.fill();
+    }
+  }
+  g.fillStyle = shell;
+  g.beginPath();
+  g.arc(-0.08, -0.5 + (1 - out) * 0.06, 0.46, 0, TAU);
+  g.fill();
+  g.strokeStyle = dark;
+  g.lineWidth = 0.08;
+  g.beginPath();
+  for (let a = 0; a < 11; a += 0.35) {
+    const r = 0.035 * a;
+    g.lineTo(-0.08 + Math.cos(a) * r, -0.5 + (1 - out) * 0.06 + Math.sin(a) * r);
+  }
+  g.stroke();
+  if (proud) {
+    // A laurel wreath, worn on the shell
+    g.fillStyle = '#f3cf4e';
+    for (let k = 0; k < 7; k++) {
+      const a = Math.PI + (k / 6) * Math.PI;
+      g.beginPath();
+      g.ellipse(-0.08 + Math.cos(a) * 0.48, -0.55 + Math.sin(a) * 0.48, 0.14, 0.06, a + 1.1, 0, TAU);
+      g.fill();
     }
   }
 }

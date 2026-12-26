@@ -69,6 +69,21 @@ scene.onStamp = () => sound.stamp();
 scene.onHiccup = () => sound.hiccup();
 scene.onFaint = () => sound.faint();
 scene.onEffect = () => sound.poof();
+scene.onFestival = (holiday) => ({
+  newyear: () => sound.rocket(),
+  epiphany: () => sound.poof(),
+  goodfriday: () => sound.meow(),
+  easter: () => sound.climb(),
+  eastermonday: () => sound.squeak(),
+  vappu: () => sound.poof(),
+  ascension: () => sound.genie(),
+  whitsun: () => sound.hmph(),
+  midsummer: () => sound.buzz(),
+  allsaints: () => sound.light(),
+  independence: () => sound.fanfare(),
+  christmas: () => sound.poof(),
+  boxing: () => sound.bells(),
+})[holiday]();
 scene.isCovered = () => modesDialog.open;
 scene.snails.onWin = () => sound.fanfare();
 scene.mouse.onTake = () => {
@@ -564,7 +579,7 @@ function setLang(next: Lang): void {
   text = TEXTS[lang];
   scene.books.shh = text.shh;
   scene.books.bed = text.bed;
-  scene.words = { still: text.still, approved: text.approved };
+  scene.words = { still: text.still, approved: text.approved, festival: text.festival };
   translatePage(lang);
   setVersion(text.version(__VERSION__));
 }
