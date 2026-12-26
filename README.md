@@ -37,4 +37,4 @@ npm test
 npm run build
 ```
 
-Pushes to `main` deploy to GitHub Pages.
+Pushes to `main` deploy to GitHub Pages. [semantic-release](https://semantic-release.gitbook.io/) works out the version from the commit messages and publishes a [GitHub release](https://github.com/Krugou/alchemy-sort/releases); the mode menu shows it at the bottom.

@@ -4,6 +4,7 @@
 
 - **Always push all completed changes directly to the `main` branch.** Do not open pull requests or leave finished work on other branches.
 - **Every change must build cleanly.** Before pushing, run `npm test` and `npm run build`; both must pass.
+- **Write commit messages as [Conventional Commits](https://www.conventionalcommits.org/).** semantic-release reads them to number the release: `fix:` (a patch), `feat:` (a minor version), and `BREAKING CHANGE:` in the body (a major one). Other types, such as `chore:` and `docs:`, deploy without a new version, and so does a message without a type. Never create version tags or edit `version` in `package.json` by hand.
 - **Every push to `main` deploys to GitHub Pages** through `.github/workflows/deploy.yml`. After pushing, confirm that the deployment succeeded (`gh run watch`). If it failed, fix it and push again; the work is not done until the live site is updated.
 
 ## The project

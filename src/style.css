@@ -195,6 +195,7 @@ footer { display: grid; justify-items: center; gap: 10px; }
 #languages { display: flex; justify-content: center; gap: 6px; margin-top: 8px; padding-top: 10px; border-top: 1px solid #8d6b3f55; }
 #languages button { min-height: 44px; padding: 0 16px; border-radius: 4px; }
 #languages [aria-pressed='true'] { font-weight: 700; background: #cfb47c; }
+#version { margin: 6px 0 0; text-align: center; font-size: 13px; line-height: 1; color: #6b5131; }
 #languages button:focus-visible { outline-color: #7a4a1c; }
 
 @media (hover: hover) {

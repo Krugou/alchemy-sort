@@ -532,6 +532,7 @@ function setLang(next: Lang): void {
   scene.books.shh = text.shh;
   scene.books.bed = text.bed;
   translatePage(lang);
+  $('version').textContent = text.version(__VERSION__);
 }
 
 function renderModes(): void {

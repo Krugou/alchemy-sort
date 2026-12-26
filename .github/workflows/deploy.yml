@@ -5,10 +5,7 @@ on:
     branches: [main]
   workflow_dispatch:
 
-permissions:
-  contents: read
-  pages: write
-  id-token: write
+permissions: {}
 
 concurrency:
   group: pages
@@ -17,15 +14,27 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write # to tag and publish releases
+      pages: read
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # releases are worked out from the history and its tags
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: 26 # needed by semantic-release
           cache: npm
       - run: npm ci
       - run: npm test
       - run: npm run build
+      - name: Release a new version if the commits call for one
+        run: npx --no-install semantic-release
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - name: Build again with the version of the release
+        run: npm run build
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
@@ -34,6 +43,9 @@ jobs:
   deploy:
     needs: build
     runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

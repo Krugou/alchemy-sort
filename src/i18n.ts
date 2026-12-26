@@ -87,6 +87,7 @@ const en = {
   /** On the bookworm's sign, so it has to be short. */
   shh: 'Shh!',
   bed: 'Go to bed!',
+  version: (v: string) => `Version ${v}`,
   empty: 'empty',
   finished: 'finished',
   canPour: 'you can pour here',
@@ -187,6 +188,7 @@ const fi: Text = {
   undoOrAdd: 'Kumoa tai lisää pullo.',
   shh: 'Hys!',
   bed: 'Nukkumaan!',
+  version: (v: string) => `Versio ${v}`,
   empty: 'tyhjä',
   finished: 'valmis',
   canPour: 'tähän voi kaataa',
