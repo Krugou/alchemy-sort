@@ -18,6 +18,10 @@ Alchemy Sort is a potion-sorting puzzle in TypeScript, Vite and Canvas 2D, with 
 | `src/glass.ts` | Bottle geometry, liquid levels and tilt angles |
 | `src/scene.ts` | Canvas layout, animation and drawing |
 | `src/candle.ts` | The candle on wide screens, and the lamplighter who relights it when a fast mouse blows it out |
+| `src/lamplighter.ts` | Draws the lamplighter, dressed for the time of year |
+| `src/reflection.ts` | What the mirror shows of the candle and the lamplighter |
+| `src/errand.ts` | A cork that gets away, and the run for a new one |
+| `src/penguin.ts` | The penguin on the copper pipe in Frost |
 | `src/books.ts` | The books on wide screens, and the bookworm who lives behind them |
 | `src/cat.ts` | The cat that comes to sleep on the shelf when the player is away |
 | `src/i18n.ts` | All text, in English and Finnish |

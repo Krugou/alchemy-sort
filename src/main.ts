@@ -5,7 +5,7 @@ import './style.css';
 import { Sound } from './audio';
 import { type Lang, LANGUAGES, type Text, TEXTS, translatePage } from './i18n';
 import {
-  canPourFrom, cardOf, colorOf, hotAt, hotTarget, isDone, isFinished, isFrozen, isHot, isWon, type Mode, MODES, RECIPES, solveLevel, usefulSteps,
+  canPourFrom, cardOf, colorOf, hotAt, hotTarget, isDone, isFinished, isFrozen, isHot, isWon, type Mode, MODES, RECIPES, solveLevel, step, usefulSteps,
 } from './modes';
 import { HIDDEN, LIQUIDS, PEARL } from './palette';
 import { Run } from './run';
@@ -52,6 +52,13 @@ scene.cat.onKnock = () => {
   scene.books.knock();
   sound.thud();
 };
+scene.onSlip = () => sound.slip();
+scene.onBounce = () => sound.bounce();
+// With finished bottles hidden, this one had to wait for its cork.
+scene.onFitted = () => {
+  const at = run;
+  setTimeout(() => { if (at === run && selected < 0) tidy(); }, 500);
+};
 scene.cat.onStretch = () => sound.meow();
 scene.isCorked = (w, i) => isFinished(run.level, run.state, w, i);
 
@@ -84,6 +91,7 @@ function describe(i: number): string {
     return isFinished(run.level, run.state, w, i) ? `${content}, ${text.finished}` : content;
   });
   if (run.level.taps.includes(i)) sides.push(text.tube);
+  if (scene.targets.some((side) => (side[i] ?? null) !== null)) sides.push(text.canPour);
   return text.bottle(i + 1, sides.map((s, w) => (w && mode === 'mirror' ? text.reflection(s) : s)).join('. '));
 }
 
@@ -148,7 +156,15 @@ function renderRecipe(): void {
     + `<ul class="mixes" aria-label="${text.mixes}">${mixes.join('')}</ul>`;
 }
 
+/** Where the bottle in hand can be poured, on each side. */
+function findTargets(): (number | null)[][] {
+  if (selected < 0) return [];
+  const moves = run.bottles.map((_, i) => (i === selected ? null : step(run.level, run.state, selected, i)));
+  return run.state.worlds.map((_, w) => moves.map((s) => s?.moves[w]?.color ?? null));
+}
+
 function refresh(): void {
+  scene.targets = findTargets();
   scene.selected = selected;
   scene.hidden = run.hidden;
   scene.pourCount = run.state.pours;
@@ -180,7 +196,7 @@ function refresh(): void {
 
 /** Finished bottles to keep off the shelves. A won level shows them all again. */
 const doneBottles = (landing = -1): boolean[] => run.bottles.map((_, i) =>
-  save.hideDone && !won && i !== landing && !scene.isPouringTo(i) && isDone(run.level, run.state, i));
+  save.hideDone && !won && i !== landing && !scene.isPouringTo(i) && !scene.isCorkLoose(i) && isDone(run.level, run.state, i));
 
 /** Put finished bottles away, or bring them back; `landing` is about to be poured into. */
 function tidy(landing = -1): void {
@@ -321,8 +337,10 @@ function tap(i: number): void {
       if (s.changed.length) {
         setTimeout(() => {
           if (at !== run) return;
-          if (mode === 'frost') sound.thaw();
-          else sound.turn();
+          if (mode === 'frost') {
+            sound.thaw();
+            if (scene.thawed()) sound.slide();
+          } else sound.turn();
           s.changed.forEach((b) => {
             const top = run.bottles[b]?.at(-1);
             if (top !== undefined) scene.puff(b, mode === 'frost' ? PEARL : colorOf(top));

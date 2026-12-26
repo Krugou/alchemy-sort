@@ -133,6 +133,15 @@ export class Sound {
     this.tone(120, 0.95, 0.2, 0.4, 48);
     this.tone(210, 0.95, 0.07, 0.15, 90, 'triangle');
   }
+  /** A cork that misses: a pop with nothing after it. */
+  slip(): void { this.tone(300, 0, 0.12, 0.3, 760); }
+  bounce(): void { this.tone(420, 0, 0.06, 0.12, 260, 'triangle'); }
+  /** A penguin on its belly: a long swish and a small honk. */
+  slide(): void {
+    this.breath(900, 2600, 1.4, 0.06, 'bandpass');
+    this.tone(430, 0.25, 0.1, 0.07, 520, 'triangle');
+    this.tone(500, 0.38, 0.16, 0.07, 400, 'triangle');
+  }
   shush(): void { this.breath(5200, 3000, 0.5, 0.09, 'bandpass'); }
   /** A candle going out: one short breath. */
   blow(): void { this.breath(1100, 220, 0.4, 0.22, 'lowpass'); }
@@ -142,6 +151,7 @@ export class Sound {
     const t = this.ctx.currentTime;
     const src = this.ctx.createBufferSource();
     src.buffer = this.noise;
+    src.loop = true;
     const f = this.ctx.createBiquadFilter();
     f.type = type;
     f.frequency.setValueAtTime(from, t);
@@ -151,7 +161,8 @@ export class Sound {
     g.gain.linearRampToValueAtTime(vol, t + 0.05);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     src.connect(f).connect(g).connect(this.out);
-    src.start(t, Math.random() * 0.4, dur + 0.05);
+    src.start(t, Math.random() * 0.4);
+    src.stop(t + dur + 0.05);
   }
   light(): void {
     this.tone(180, 0, 0.3, 0.12, 520, 'triangle');

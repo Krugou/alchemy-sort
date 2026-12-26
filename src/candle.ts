@@ -1,9 +1,11 @@
 /** The candle on the shelf: a quick sweep of the mouse blows it out, and a small lamplighter comes to light it again. */
 
+import { drawLamplighter } from './lamplighter';
+
 /** The middle of the candle's foot, and the size of one unit, in CSS pixels. */
 export interface Place { x: number; y: number; s: number }
 
-interface Person {
+export interface Person {
   /** Distance to the right of the candle, in units. */
   x: number;
   /** Tired of it, they go to fetch a glass cover, bring it, put it on, look smug and take it off again. */
@@ -13,6 +15,9 @@ interface Person {
   /** Seconds spent in this phase; negative while still startled. */
   t: number;
 }
+
+/** Everything about the candle that a mirror can show. */
+export interface Look { lit: number; covered: boolean; dark: number; person: Person | null }
 
 interface Smoke { x: number; y: number; vx: number; life: number }
 
@@ -24,7 +29,7 @@ const FLAME_Y = -4.4;
 const WICK_Y = -3.85;
 /** Where the lamplighter stops, and how fast they walk. */
 const STAND = 1.95;
-const PACE = 2.6;
+export const PACE = 2.6;
 /** Seconds: in the dark before they set off, until the pole reaches the wick, and until it is back up. */
 const DARK = 1.2;
 const TOUCH = 0.8;
@@ -61,7 +66,7 @@ export class Candle {
   private burning = 0;
   /** Time left of a slow shake of the head at someone who still tries. */
   private tease = 0;
-  private dark = 0;
+  dark = 0;
   private gust = 0;
   private smoke: Smoke[] = [];
 
@@ -95,8 +100,12 @@ export class Candle {
     this.onOut();
   }
 
-  /** `edge` is how far away the side of the screen is, in units. */
-  step(dt: number, edge: number, still: boolean): void {
+  look(): Look {
+    return { lit: this.lit, covered: this.covered, dark: this.dark, person: this.person && { ...this.person } };
+  }
+
+  /** `edge` is how far away the side of the screen is, in units. While the lamplighter is `busy` elsewhere, it stays dark. */
+  step(dt: number, edge: number, still: boolean, busy = false): void {
     this.lit += ((this.out ? 0 : 1) - this.lit) * (1 - Math.exp(-dt * (this.out ? 16 : 5)));
     this.gust *= Math.exp(-dt * 5);
     this.tease = Math.max(0, this.tease - dt);
@@ -116,7 +125,7 @@ export class Candle {
     this.smoke = this.smoke.filter((p) => p.life > 0);
 
     if (!this.person) {
-      if (this.out && this.dark > DARK) this.person = { x: still ? STAND : edge, phase: 'come', t: 0, glass: false };
+      if (this.out && this.dark > DARK && !busy) this.person = { x: still ? STAND : edge, phase: 'come', t: 0, glass: false };
       return;
     }
     const p = this.person;
@@ -158,32 +167,34 @@ export class Candle {
     }
   }
 
-  draw(g: CanvasRenderingContext2D, place: Place, now: number, still: boolean): void {
+  /** Draws the candle as it is, or as `seen` in the mirror. */
+  draw(g: CanvasRenderingContext2D, place: Place, now: number, still: boolean, seen?: Look, wave?: number): void {
+    const { lit, covered, dark, person } = seen ?? this;
     const t = still ? 0 : now;
     g.save();
     g.translate(place.x, place.y);
     g.scale(place.s, place.s);
-    this.drawWax(g);
-    for (const p of this.smoke) {
+    this.drawWax(g, lit);
+    for (const p of seen ? [] : this.smoke) {
       g.fillStyle = `rgba(206,214,206,${0.2 * p.life})`;
       g.beginPath();
       g.arc(p.x, p.y, 0.1 + (1 - p.life) * 0.34, 0, TAU);
       g.fill();
     }
-    if (this.lit > 0.02) this.drawFlame(g, t);
+    if (lit > 0.02) this.drawFlame(g, t, lit);
     else {
       // The wick keeps glowing for a while.
-      g.fillStyle = `rgba(255,110,50,${clamp01(1.6 - this.dark)})`;
+      g.fillStyle = `rgba(255,110,50,${clamp01(1.6 - dark)})`;
       g.beginPath();
       g.arc(0.03, WICK_Y, 0.07, 0, TAU);
       g.fill();
     }
-    if (this.covered && !this.person?.glass) drawGlass(g, 0, KNOB_Y);
-    if (this.person) this.drawPerson(g, this.person, t, still);
+    if (covered && !person?.glass) drawGlass(g, 0, KNOB_Y);
+    if (person) this.drawPerson(g, person, t, still, wave);
     g.restore();
   }
 
-  private drawWax(g: CanvasRenderingContext2D): void {
+  private drawWax(g: CanvasRenderingContext2D, lit: number): void {
     g.fillStyle = '#7a5a2c';
     g.beginPath();
     g.roundRect(-1.35, -0.3, 2.7, 0.3, 0.12);
@@ -197,8 +208,8 @@ export class Candle {
     g.roundRect(-0.65, -3.5, 1.3, 3.2, [0.25, 0.18, 0, 0]);
     g.roundRect(-0.72, -3.3, 0.3, 1.5, 0.15);
     g.fill();
-    if (this.lit < 1) {
-      g.fillStyle = `rgba(12,18,16,${0.42 * (1 - this.lit)})`;
+    if (lit < 1) {
+      g.fillStyle = `rgba(12,18,16,${0.42 * (1 - lit)})`;
       g.fill();
     }
     g.strokeStyle = '#2a1c10';
@@ -209,8 +220,7 @@ export class Candle {
     g.stroke();
   }
 
-  private drawFlame(g: CanvasRenderingContext2D, t: number): void {
-    const { lit } = this;
+  private drawFlame(g: CanvasRenderingContext2D, t: number, lit: number): void {
     const flick = (1 + Math.sin(t * 9.3) * 0.05 + Math.sin(t * 23.7) * 0.035) * lit;
     g.save();
     g.globalCompositeOperation = 'lighter';
@@ -233,113 +243,39 @@ export class Candle {
     g.restore();
   }
 
-  /** About as tall as half the candle, in a cap, coat and scarf, with a taper on a long pole. */
-  private drawPerson(g: CanvasRenderingContext2D, p: Person, t: number, still: boolean): void {
-    const walking = !still && p.t > 0 && ['come', 'go', 'fetch', 'bring'].includes(p.phase);
+  /** The lamplighter with a taper on a long pole, or with the glass cover. */
+  private drawPerson(g: CanvasRenderingContext2D, p: Person, t: number, still: boolean, wave?: number): void {
+    const walking = !still && wave === undefined && p.t > 0 && ['come', 'go', 'fetch', 'bring'].includes(p.phase);
     const stride = walking ? Math.sin(p.x * 5.2) : 0;
-    const hop = p.t < 0 && !still ? Math.sin(clamp01((p.t + 0.7) / 0.35) * Math.PI) * 0.32 : 0;
     const raise = p.phase !== 'light' ? 0
       : ease(clamp01(p.t / TOUCH)) * (1 - ease(clamp01((p.t - TOUCH - 0.25) / (DONE - TOUCH - 0.25))));
-    g.save();
     const smug = p.phase === 'smug';
-    g.translate(p.x + (smug && !still ? Math.sin(this.tease * 21) * this.tease * 0.09 : 0), 0);
-    g.fillStyle = 'rgba(0,0,0,.35)';
-    g.beginPath();
-    g.ellipse(0, 0, 0.55, 0.08, 0, 0, TAU);
-    g.fill();
-    g.translate(0, -hop - Math.abs(stride) * 0.05);
-    // Drawn facing right; the candle is to the left.
-    if (p.phase !== 'go' && p.phase !== 'fetch') g.scale(-1, 1);
-    g.lineCap = 'round';
-    g.lineJoin = 'round';
-
-    const line = (color: string, width: number, ...points: number[]): void => {
-      g.strokeStyle = color;
-      g.lineWidth = width;
-      g.beginPath();
-      for (let k = 0; k < points.length; k += 2) g.lineTo(points[k], points[k + 1]);
-      g.stroke();
-    };
-    for (const swing of [-stride, stride]) {
-      const foot = swing * 0.26;
-      line('#4b3a2c', 0.2, 0, -0.62, foot, -0.12);
-      line('#2a1a10', 0.18, foot, -0.09, foot + 0.13, -0.09);
-    }
-
     const angle = CARRY_ANGLE + (REACH_ANGLE - CARRY_ANGLE) * raise + stride * 0.02;
     const tipX = HAND_X + Math.cos(angle) * POLE;
     const tipY = HAND_Y + Math.sin(angle) * POLE;
-    if (smug) line('#8a6238', 0.09, -0.62, 0, -0.62, -5.2);
-    else if (p.glass) {
-      const k = p.phase === 'cover' ? p.t / COVER : p.phase === 'lift' ? 1 - p.t / COVER : 0;
-      // Out over the candle and up, then straight down.
-      const over = clamp01(k / 0.6);
-      const knobX = lerp(0.5, p.x, ease(over));
-      const knobY = lerp(lerp(-6.6, CLEAR_Y, ease(clamp01(over * 1.7))), KNOB_Y, ease(clamp01((k - 0.6) / 0.4)));
-      line('#8a6238', 0.09, HAND_X, HAND_Y, knobX, knobY);
-      drawGlass(g, knobX, knobY);
-    } else line('#8a6238', 0.09, HAND_X - Math.cos(angle) * 0.6, HAND_Y - Math.sin(angle) * 0.6, tipX, tipY);
-
-    // Coat
-    g.fillStyle = '#a5482f';
-    g.beginPath();
-    g.moveTo(-0.2, -1.42);
-    g.lineTo(0.2, -1.42);
-    g.quadraticCurveTo(0.36, -0.9, 0.42, -0.46);
-    g.lineTo(-0.42, -0.46);
-    g.quadraticCurveTo(-0.36, -0.9, -0.2, -1.42);
-    g.fill();
-    line('#6d2b1c', 0.05, 0.12, -1.3, 0.16, -0.5);
-    // Arms folded, or one hand on the pole
-    if (smug) {
-      line('#7c3221', 0.19, -0.2, -1.22, -0.12, -0.94, 0.3, -1.02);
-      line('#8f3d28', 0.17, 0.26, -1.2, 0.22, -0.9, -0.14, -1.06);
-    } else line('#8a3a26', 0.2, 0, -1.28, 0.1, -1.02, HAND_X, HAND_Y);
-    g.fillStyle = '#e9b98f';
-    for (const [x, y, r] of [smug ? [0.32, -1.02, 0.08] : [HAND_X, HAND_Y, 0.1], [0.02, -1.7, 0.27], [0.29, -1.67, 0.07]]) {
-      g.beginPath();
-      g.arc(x, y, r, 0, TAU);
-      g.fill();
-    }
-    // Scarf, trailing behind
-    line('#d8a657', 0.16, -0.18, -1.43, 0.2, -1.43);
-    line('#d8a657', 0.12, -0.18, -1.42, -0.42, -1.3 + stride * 0.05, -0.56, -1.12 - stride * 0.06);
-    // Eye and cap
-    g.fillStyle = '#20150e';
-    g.beginPath();
-    if (smug) {
-      line('#20150e', 0.04, 0.08, -1.72, 0.2, -1.72);
-      g.beginPath();
-      g.arc(0.13, -1.62, 0.09, 0.2, 1.9);
-      g.stroke();
-    } else {
-      g.arc(0.14, -1.73, p.t < 0 ? 0.055 : 0.038, 0, TAU);
-      g.fill();
-    }
-    g.fillStyle = '#4f6f5c';
-    g.beginPath();
-    g.arc(0, -1.8, 0.29, Math.PI, 0);
-    g.closePath();
-    g.roundRect(0.05, -1.87, 0.42, 0.09, 0.045);
-    g.fill();
-
-    if (smug || p.glass) {
-      g.restore();
-      return;
-    }
-    // The burning taper
-    g.globalCompositeOperation = 'lighter';
-    const beat = 1 + Math.sin(t * 17) * 0.12;
-    const glow = g.createRadialGradient(tipX, tipY, 0, tipX, tipY, 1.7);
-    glow.addColorStop(0, 'rgba(255,190,96,.5)');
-    glow.addColorStop(1, 'rgba(255,140,50,0)');
-    g.fillStyle = glow;
-    g.fillRect(tipX - 1.7, tipY - 1.7, 3.4, 3.4);
-    g.fillStyle = 'rgba(255,214,130,.95)';
-    g.beginPath();
-    g.ellipse(tipX, tipY - 0.12, 0.09, 0.19 * beat, 0, 0, TAU);
-    g.fill();
-    g.restore();
+    drawLamplighter(g, {
+      x: p.x + (smug && !still ? Math.sin(this.tease * 21) * this.tease * 0.09 : 0),
+      // The candle is to the left. Whoever waves has turned round to the player.
+      left: wave !== undefined || (p.phase !== 'go' && p.phase !== 'fetch'),
+      stride,
+      hop: p.t < 0 && !still ? Math.sin(clamp01((p.t + 0.7) / 0.35) * Math.PI) * 0.32 : 0,
+      mood: smug ? 'smug' : p.t < 0 ? 'startled' : 'calm',
+      hand: [HAND_X, HAND_Y],
+      wave,
+      behind: (line) => {
+        if (smug) line('#8a6238', 0.09, -0.62, 0, -0.62, -5.2);
+        else if (p.glass) {
+          const k = p.phase === 'cover' ? p.t / COVER : p.phase === 'lift' ? 1 - p.t / COVER : 0;
+          // Out over the candle and up, then straight down.
+          const over = clamp01(k / 0.6);
+          const knobX = lerp(0.5, p.x, ease(over));
+          const knobY = lerp(lerp(-6.6, CLEAR_Y, ease(clamp01(over * 1.7))), KNOB_Y, ease(clamp01((k - 0.6) / 0.4)));
+          line('#8a6238', 0.09, HAND_X, HAND_Y, knobX, knobY);
+          drawGlass(g, knobX, knobY);
+        } else line('#8a6238', 0.09, HAND_X - Math.cos(angle) * 0.6, HAND_Y - Math.sin(angle) * 0.6, tipX, tipY);
+      },
+      front: smug || p.glass ? undefined : () => drawTaper(g, tipX, tipY, t),
+    });
   }
 }
 
@@ -367,6 +303,21 @@ function drawGlass(g: CanvasRenderingContext2D, x: number, y: number): void {
   g.fillStyle = '#d8a657';
   g.beginPath();
   g.arc(0, 0.12, 0.15, 0, TAU);
+  g.fill();
+  g.restore();
+}
+
+function drawTaper(g: CanvasRenderingContext2D, x: number, y: number, t: number): void {
+  g.save();
+  g.globalCompositeOperation = 'lighter';
+  const glow = g.createRadialGradient(x, y, 0, x, y, 1.7);
+  glow.addColorStop(0, 'rgba(255,190,96,.5)');
+  glow.addColorStop(1, 'rgba(255,140,50,0)');
+  g.fillStyle = glow;
+  g.fillRect(x - 1.7, y - 1.7, 3.4, 3.4);
+  g.fillStyle = 'rgba(255,214,130,.95)';
+  g.beginPath();
+  g.ellipse(x, y - 0.12, 0.09, 0.19 * (1 + Math.sin(t * 17) * 0.12), 0, 0, TAU);
   g.fill();
   g.restore();
 }

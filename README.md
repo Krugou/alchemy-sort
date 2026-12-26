@@ -7,6 +7,7 @@ A cosy potion-sorting puzzle for the browser. Pour the layered liquids until eve
 - Tap a bottle to pick it up, then tap another to pour. Liquid only goes into an empty bottle or onto the same colour.
 - Tap the level label to switch between eight modes. Each keeps its own progress.
 - Classic runs from 3 to 12 colours. Every level in every mode is checked by a solver, so it can always be finished without help.
+- While you hold a bottle, a small drop hovers over every bottle it can be poured into.
 - Undo is unlimited, and you can add one extra empty bottle per level.
 - Progress is saved in your browser. Symbols can be shown on the liquids to tell colours apart.
 - Finished bottles can be hidden, which leaves more room for the rest. They return when the level is won.
