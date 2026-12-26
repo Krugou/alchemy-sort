@@ -9,7 +9,7 @@
 
 ## The project
 
-Alchemy Sort is a potion-sorting puzzle in TypeScript, Vite and Canvas 2D, with no runtime framework.
+Krugou's Alchemy Sort is a potion-sorting puzzle in TypeScript, Vite and Canvas 2D, with no runtime framework.
 
 | File | Role |
 | --- | --- |

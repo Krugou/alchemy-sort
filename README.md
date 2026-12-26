@@ -1,4 +1,4 @@
-# Alchemy Sort
+# Krugou's Alchemy Sort
 
 A cosy potion-sorting puzzle for the browser. Pour the layered liquids until every bottle holds a single colour.
 

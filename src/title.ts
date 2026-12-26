@@ -5,14 +5,15 @@ const HOP = 520;
 const STAGGER = 45;
 const PROUD = 1500;
 
-/** The order the letters go in, as their old positions. Spaces are left out. */
+/** The order the letters go in, as their old positions. Spaces are left out, and an apostrophe has to go last. */
 export function sortedOrder(text: string): number[] {
+  const mark = (c: string): number => (/[a-z]/.test(c) ? 0 : 1);
   return [...text].map((c, i) => ({ c: c.toLowerCase(), i })).filter(({ c }) => c !== ' ')
-    .sort((a, b) => (a.c < b.c ? -1 : a.c > b.c ? 1 : a.i - b.i)).map(({ i }) => i);
+    .sort((a, b) => mark(a.c) - mark(b.c) || (a.c < b.c ? -1 : a.c > b.c ? 1 : a.i - b.i)).map(({ i }) => i);
 }
 
-/** `onHop` is called as each letter sets off, with its place in the row. */
-export function playfulTitle(title: HTMLElement, onHop: (k: number, back: boolean) => void): void {
+/** `onHop` is called as each letter sets off, with its place in the row from 0 to 1. */
+export function playfulTitle(title: HTMLElement, onHop: (place: number, back: boolean) => void): void {
   const text = title.textContent ?? '';
   const name = document.createElement('span');
   name.className = 'spoken';
@@ -45,7 +46,7 @@ export function playfulTitle(title: HTMLElement, onHop: (k: number, back: boolea
       const there = `translate(${dx}px, 0)`;
       const between = (rise: number): string => `translate(${dx / 2}px, ${rise}px) rotate(${dx > 0 ? 25 : -25}deg)`;
       const hop = (frames: Keyframe[], delay: number, back: boolean): Promise<unknown> => {
-        if (!still) setTimeout(() => onHop(k, back), delay);
+        if (!still) setTimeout(() => onHop(k / order.length, back), delay);
         return el.animate(frames, { duration: still ? 1 : HOP, delay: still ? 0 : delay, easing: 'ease-in-out', fill: 'both' }).finished;
       };
       return { el, k, there, ink, between, hop };

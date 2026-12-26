@@ -151,7 +151,10 @@ export class Sound {
     setTimeout(() => this.breath(700, 260, 0.9, 0.09, 'lowpass'), 2600);
   }
   /** A letter of the title hopping, up the scale on the way out and down on the way back. */
-  hop(k: number): void { this.tone([523, 587, 659, 784, 880][k % 5] * 2 ** Math.floor(k / 5), 0, 0.09, 0.07); }
+  hop(place: number): void {
+    const k = Math.round(place * 9);
+    this.tone([523, 587, 659, 784, 880][k % 5] * 2 ** Math.floor(k / 5), 0, 0.09, 0.07);
+  }
   shush(): void { this.breath(5200, 3000, 0.5, 0.09, 'bandpass'); }
   /** A candle going out: one short breath. */
   blow(): void { this.breath(1100, 220, 0.4, 0.22, 'lowpass'); }

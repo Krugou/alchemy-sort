@@ -82,7 +82,8 @@ export default function pwa() {
         .sort();
       const hash = createHash('sha256');
       for (const file of all) hash.update(file).update(readFileSync(join(outDir, file)));
-      const { name } = JSON.parse(readFileSync(join(outDir, 'manifest.webmanifest'), 'utf8'));
+      // The short name, so that renaming the game keeps finding its old caches.
+      const { short_name: name } = JSON.parse(readFileSync(join(outDir, 'manifest.webmanifest'), 'utf8'));
       const files = ['./', ...all.filter((file) => !later.test(file)).map((file) => encodeURI(file))];
       writeFileSync(join(outDir, 'sw.js'), worker(`pwa:${name}:`, hash.digest('hex').slice(0, 12), files));
     },

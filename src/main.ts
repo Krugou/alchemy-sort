@@ -58,7 +58,7 @@ scene.onSlide = () => sound.slide();
 scene.onChase = () => sound.meow();
 scene.onGenie = () => sound.genie();
 scene.cat.onSwish = () => scene.flame.blowOut(false);
-playfulTitle($('modes-title'), (k, back) => sound.hop(back ? 10 - k : k));
+playfulTitle($('modes-title'), (place, back) => sound.hop(back ? 1 - place : place));
 scene.onSlip = () => sound.slip();
 scene.onBounce = () => sound.bounce();
 // With finished bottles hidden, this one had to wait for its cork.

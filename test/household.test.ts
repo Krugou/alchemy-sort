@@ -94,6 +94,7 @@ describe('visitors', () => {
 
 describe('title', () => {
   it('knows its alphabet', () => {
-    expect(sortedOrder('Alchemy Sort').map((i) => 'Alchemy Sort'[i]).join('')).toBe('AcehlmorSty');
+    const name = "Krugou's Alchemy Sort";
+    expect(sortedOrder(name).map((i) => name[i]).join('')).toBe("AceghKlmoorrsStuuy'");
   });
 });
