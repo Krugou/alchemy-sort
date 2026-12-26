@@ -12,6 +12,8 @@ export interface Person {
   phase: 'come' | 'light' | 'go' | 'fetch' | 'bring' | 'cover' | 'smug' | 'lift';
   /** Carrying the glass cover instead of the taper. */
   glass: boolean;
+  /** Has noticed the cat asleep beside the candle. */
+  seen?: boolean;
   /** Seconds spent in this phase; negative while still startled. */
   t: number;
 }
@@ -60,6 +62,8 @@ export class Candle {
   person: Person | null = null;
   onOut: () => void = () => {};
   onLit: () => void = () => {};
+  /** Somebody is asleep right here, so go on tiptoe. */
+  hush = false;
   /** Under glass, where no draught can reach it. */
   covered = false;
   private count = 0;
@@ -89,12 +93,13 @@ export class Candle {
     if (fast) this.blowOut();
   }
 
-  blowOut(): void {
+  /** `teased` is false when it was nobody's fault but the cat's. */
+  blowOut(teased = true): void {
     if (this.out || this.covered) return;
     this.out = true;
     this.dark = 0;
     this.burning = 0;
-    this.count++;
+    if (teased) this.count++;
     // Caught on the way home: a start, and then back to work. The taper has to be fetched first if they hold the cover.
     if (this.person) Object.assign(this.person, { phase: this.person.glass ? 'fetch' : 'come', t: -0.7 });
     this.onOut();
@@ -130,9 +135,11 @@ export class Candle {
     }
     const p = this.person;
     p.t += dt;
+    const pace = this.hush ? PACE * 0.45 : PACE;
+    if (this.hush && !p.seen && p.phase === 'come' && p.x < 4.6) Object.assign(p, { seen: true, t: -0.9 });
     const start = (phase: Person['phase']): void => { Object.assign(p, { phase, t: 0 }); };
     if ((p.phase === 'come' || p.phase === 'bring') && p.t > 0) {
-      p.x = still ? STAND : Math.max(STAND, p.x - PACE * dt);
+      p.x = still ? STAND : Math.max(STAND, p.x - pace * dt);
       if (p.x === STAND) start(p.phase === 'come' ? 'light' : 'cover');
     } else if (p.phase === 'fetch' && p.t > 0) {
       p.x = still ? edge : p.x + PACE * 1.5 * dt;
@@ -162,7 +169,7 @@ export class Candle {
       }
       if (p.t > DONE) start(this.count >= PATIENCE ? 'fetch' : 'go');
     } else if (p.phase === 'go') {
-      p.x += PACE * dt;
+      p.x += pace * dt;
       if (still || p.x > edge) this.person = null;
     }
   }
@@ -258,7 +265,7 @@ export class Candle {
       // The candle is to the left. Whoever waves has turned round to the player.
       left: wave !== undefined || (p.phase !== 'go' && p.phase !== 'fetch'),
       stride,
-      hop: p.t < 0 && !still ? Math.sin(clamp01((p.t + 0.7) / 0.35) * Math.PI) * 0.32 : 0,
+      hop: still ? 0 : p.t < 0 ? Math.sin(clamp01((p.t + 0.7) / 0.35) * Math.PI) * 0.32 : this.hush ? Math.abs(stride) * 0.2 : 0,
       mood: smug ? 'smug' : p.t < 0 ? 'startled' : 'calm',
       hand: [HAND_X, HAND_Y],
       wave,

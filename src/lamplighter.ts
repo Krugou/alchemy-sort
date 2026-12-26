@@ -1,5 +1,5 @@
 /** The small person who looks after the shelf, dressed for the time of year. */
-export type Hat = 'cap' | 'santa' | 'student' | 'flowers';
+export type Hat = 'cap' | 'santa' | 'student' | 'flowers' | 'nightcap';
 
 export interface Pose {
   x: number;
@@ -9,6 +9,8 @@ export interface Pose {
   hop: number;
   mood: 'calm' | 'startled' | 'smug';
   hand: [number, number];
+  /** From 0 upright to 1 in a deep bow. */
+  bow?: number;
   /** Raises the other arm and waves it, from -1 to 1. */
   wave?: number;
   /** Whatever they carry, drawn behind or in front of them, facing right. */
@@ -20,8 +22,12 @@ export type Line = (color: string, width: number, ...points: number[]) => void;
 
 const TAU = Math.PI * 2;
 
-/** Santa hats in December, student caps for Vappu and flower crowns at Midsummer, as in Finland. */
+/** When everybody should be in bed. */
+export const isNight = (date: Date): boolean => date.getHours() < 5;
+
+/** A nightcap in the small hours. Otherwise Santa hats in December, student caps for Vappu and flower crowns at Midsummer, as in Finland. */
 export function hatFor(date: Date): Hat {
+  if (isNight(date)) return 'nightcap';
   const month = date.getMonth() + 1;
   const day = date.getDate();
   if (month === 12) return 'santa';
@@ -38,6 +44,9 @@ export function hatFor(date: Date): Hat {
 export function drawLamplighter(g: CanvasRenderingContext2D, pose: Pose, hat = hatFor(new Date())): void {
   const { stride, mood } = pose;
   const smug = mood === 'smug';
+  const pyjamas = hat === 'nightcap';
+  const clock = (performance.now() / 1000) % 5.5;
+  const yawn = pyjamas && mood === 'calm' && clock < 1.6 ? Math.sin((clock / 1.6) * Math.PI) : 0;
   g.save();
   g.translate(pose.x, 0);
   g.fillStyle = 'rgba(0,0,0,.35)';
@@ -65,8 +74,13 @@ export function drawLamplighter(g: CanvasRenderingContext2D, pose: Pose, hat = h
   };
   for (const swing of [-stride, stride]) {
     const foot = swing * 0.26;
-    line('#4b3a2c', 0.2, 0, -0.62, foot, -0.12);
-    line('#2a1a10', 0.18, foot, -0.09, foot + 0.13, -0.09);
+    line(pyjamas ? '#7f9cc0' : '#4b3a2c', 0.2, 0, -0.62, foot, -0.12);
+    line(pyjamas ? '#d98aa0' : '#2a1a10', 0.18, foot, -0.09, foot + 0.13, -0.09);
+  }
+  if (pose.bow) {
+    g.translate(0, -0.6);
+    g.rotate(pose.bow * 1.05);
+    g.translate(0, 0.6);
   }
   pose.behind?.(line);
   if (pose.wave !== undefined) {
@@ -76,7 +90,7 @@ export function drawLamplighter(g: CanvasRenderingContext2D, pose: Pose, hat = h
   }
 
   // Coat
-  g.fillStyle = '#a5482f';
+  g.fillStyle = pyjamas ? '#9db8d8' : '#a5482f';
   g.beginPath();
   g.moveTo(-0.2, -1.42);
   g.lineTo(0.2, -1.42);
@@ -84,7 +98,8 @@ export function drawLamplighter(g: CanvasRenderingContext2D, pose: Pose, hat = h
   g.lineTo(-0.42, -0.46);
   g.quadraticCurveTo(-0.36, -0.9, -0.2, -1.42);
   g.fill();
-  line('#6d2b1c', 0.05, 0.12, -1.3, 0.16, -0.5);
+  if (pyjamas) for (const x of [-0.2, 0, 0.2]) line('#e9f0f8', 0.05, x * 0.6, -1.36, x * 1.4, -0.5);
+  else line('#6d2b1c', 0.05, 0.12, -1.3, 0.16, -0.5);
   // Arms folded, or one hand busy
   const [hx, hy] = pose.hand;
   if (smug) {
@@ -92,7 +107,7 @@ export function drawLamplighter(g: CanvasRenderingContext2D, pose: Pose, hat = h
     line('#8f3d28', 0.17, 0.26, -1.2, 0.22, -0.9, -0.14, -1.06);
     dot('#e9b98f', 0.32, -1.02, 0.08);
   } else {
-    line('#8a3a26', 0.2, 0, -1.28, hx * 0.3, (hy - 0.92) / 2, hx, hy);
+    line(pyjamas ? '#86a3c8' : '#8a3a26', 0.2, 0, -1.28, hx * 0.3, (hy - 0.92) / 2, hx, hy);
     dot('#e9b98f', hx, hy, 0.1);
   }
   dot('#e9b98f', 0.02, -1.7, 0.27);
@@ -108,6 +123,12 @@ export function drawLamplighter(g: CanvasRenderingContext2D, pose: Pose, hat = h
     g.beginPath();
     g.arc(0.13, -1.62, 0.09, 0.2, 1.9);
     g.stroke();
+  } else if (yawn > 0.15) {
+    line('#20150e', 0.04, 0.08, -1.74, 0.2, -1.74);
+    g.fillStyle = '#5a2a20';
+    g.beginPath();
+    g.ellipse(0.17, -1.58, 0.07, 0.11 * yawn, 0, 0, TAU);
+    g.fill();
   } else dot('#20150e', 0.14, -1.73, mood === 'startled' ? 0.055 : 0.038);
   drawHat(g, hat, line, dot, stride);
   pose.front?.();
@@ -131,6 +152,16 @@ function drawHat(g: CanvasRenderingContext2D, hat: Hat, line: Line, dot: (color:
     g.fill();
     line('#f4efe4', 0.14, -0.27, -1.85, 0.28, -1.87);
     dot('#f4efe4', -0.48, -2.14 + stride * 0.03, 0.11);
+  } else if (hat === 'nightcap') {
+    // Long and limp, down the back
+    g.fillStyle = '#86a3c8';
+    g.beginPath();
+    g.moveTo(0.29, -1.84);
+    g.bezierCurveTo(0.2, -2.35, -0.35, -2.4, -0.6, -1.5 + stride * 0.04);
+    g.quadraticCurveTo(-0.42, -1.9, -0.29, -1.84);
+    g.fill();
+    line('#e9f0f8', 0.12, -0.27, -1.85, 0.28, -1.87);
+    dot('#e9f0f8', -0.6, -1.44 + stride * 0.04, 0.1);
   } else if (hat === 'student') {
     // White crown, black band and peak, and the badge.
     g.fillStyle = '#f4efe4';

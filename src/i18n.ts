@@ -86,6 +86,7 @@ const en = {
   undoOrAdd: 'Undo, or add a bottle.',
   /** On the bookworm's sign, so it has to be short. */
   shh: 'Shh!',
+  bed: 'Go to bed!',
   empty: 'empty',
   finished: 'finished',
   canPour: 'you can pour here',
@@ -185,6 +186,7 @@ const fi: Text = {
   undoSome: 'Kumoa muutama kaato tai aloita alusta.',
   undoOrAdd: 'Kumoa tai lisää pullo.',
   shh: 'Hys!',
+  bed: 'Nukkumaan!',
   empty: 'tyhjä',
   finished: 'valmis',
   canPour: 'tähän voi kaataa',

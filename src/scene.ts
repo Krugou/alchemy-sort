@@ -1,9 +1,13 @@
 import { Books } from './books';
 import { Candle, type Place } from './candle';
-import { BY_BOOKS, Cat } from './cat';
+import { BY_BOOKS, BY_CANDLE, Cat } from './cat';
 import { CLUMSY, drawCork, Errand } from './errand';
 import { Penguin, type Point, SLIPPERY } from './penguin';
 import { Reflection } from './reflection';
+import { Genie, HEADROOM, RARE } from './genie';
+import { Helper } from './helper';
+import { isNight } from './lamplighter';
+import { STAGE, Troupe } from './troupe';
 import type { Bottle } from './engine';
 import { colorOf, hotAt, hotTarget, isFrozen, isHot, type WorldMove } from './modes';
 import {
@@ -26,6 +30,8 @@ interface View {
   hic: number;
   /** How clearly it shows that the held bottle can be poured here, and in which colour. */
   hint: number;
+  /** Time left of seeing stars. */
+  dizzy: number;
   hintColor: number;
   cork: number;
   /** 1 on the shelf, 0 once put away. */
@@ -85,7 +91,7 @@ export class Scene {
   private pile: Place | null = null;
   readonly books = new Books();
   /** Where the cat sleeps, in front of the bottles. */
-  private rug: Place = { x: 0, y: 0, s: 20 };
+  private rug: Place | null = null;
   readonly cat = new Cat();
   private bubbles: { x: number; y: number; r: number; life: number; color: string; sign: 1 | -1 }[] = [];
   /** The candle's corner in the mirror mode's reflection. */
@@ -93,6 +99,16 @@ export class Scene {
   /** A cork that got away, and the run for a new one. */
   private errand: Errand | null = null;
   private penguin = new Penguin();
+  /** The penguin has already come by during this nap. */
+  private passed = false;
+  private genie: Genie | null = null;
+  private helper = new Helper();
+  /** Where the helper has room to stand. */
+  private spare: Place | null = null;
+  private troupe: Troupe | null = null;
+  private partyDue = false;
+  /** The player is stuck, and somebody could point that out. */
+  needsHelp = false;
   /** The copper pipe from end to end, along the top of the shelves. */
   private slide: Point[] = [];
   /** Seconds since these bottles were put out. */
@@ -119,6 +135,9 @@ export class Scene {
   /** The colour each bottle would get from the one being held, or null where it cannot be poured. */
   targets: (number | null)[][] = [];
   onSlip: () => void = () => {};
+  onSlide: () => void = () => {};
+  onChase: () => void = () => {};
+  onGenie: () => void = () => {};
   onBounce: () => void = () => {};
   onFitted: () => void = () => {};
   reduced = matchMedia('(prefers-reduced-motion: reduce)');
@@ -141,7 +160,11 @@ export class Scene {
     this.finishPours();
     const old = this.worlds;
     this.errand = null;
+    this.genie = null;
+    this.troupe = null;
+    this.partyDue = false;
     if (fresh) {
+      this.helper.leave();
       this.sparks = [];
       this.age = 0;
     }
@@ -209,7 +232,7 @@ export class Scene {
       world.homes = world.sign === 1 ? homes : homes.map(({ x, y }) => ({ x, y: -(y + this.thickness) }));
       world.homes.forEach((home, i) => {
         world.views[i] ??= {
-          x: home.x, y: home.y - s * 0.8, lift: 0, liftV: 0, slosh: 1, shake: 0, hic: 0, hint: 0, hintColor: 0, cork: 0, shown: this.away[i] ? 0 : 1, swirl: 0, swirlColors: [0, 0],
+          x: home.x, y: home.y - s * 0.8, lift: 0, liftV: 0, slosh: 1, shake: 0, hic: 0, dizzy: 0, hint: 0, hintColor: 0, cork: 0, shown: this.away[i] ? 0 : 1, swirl: 0, swirlColors: [0, 0],
         };
         if (!glide || world.views[i].shown < 0.02) Object.assign(world.views[i], home);
       });
@@ -221,8 +244,7 @@ export class Scene {
       ? { x: stage.x + stage.w - Math.min(margin / 2, 170), y: shelf, s: Math.min(s, 30) }
       : null;
     this.pile = this.candle && { ...this.candle, x: stage.x + Math.min(margin / 2, 170) };
-    const unit = Math.min(s, 30);
-    this.rug = { x: this.pile ? this.pile.x + BY_BOOKS * unit : this.w * 0.42, y: shelf, s: unit };
+    this.findRoom(spots.filter((p) => p.y === shelf), shelf);
     this.paintBackground();
     if (this.piped) this.paintPipe(spots);
     this.slide = this.piped ? this.wayDown(spots) : [];
@@ -230,6 +252,94 @@ export class Scene {
     return homes.map(({ x, y }) => ({
       x: x - 1.3 * s, y: y + (MOUTH_Y - 0.5) * s, w: 2.6 * s, h: (mirrored ? 13.4 : 6.8) * s,
     }));
+  }
+
+  /** Visitors may stand in front of the bottles on a large screen. On a phone they need a free piece of shelf, or stay away. */
+  private findRoom(row: Home[], y: number): void {
+    const { stage, s } = this;
+    const unit = Math.min(s, 30);
+    const small = Math.min(this.w, this.h) < 500;
+    const left = Math.min(...row.map((p) => p.x)) - 1.15 * s - stage.x;
+    const last = Math.max(...row.map((p) => p.x)) + 1.15 * s;
+    const right = stage.x + stage.w - last;
+    // A cat can curl up a little tighter if it has to.
+    const cat = Math.min(unit, left / 3.1);
+    if (this.pile) this.rug = { x: this.pile.x + BY_BOOKS * unit, y, s: unit };
+    else if (cat >= unit * 0.72) this.rug = { x: stage.x + left / 2, y, s: cat };
+    else this.rug = small ? null : { x: this.w * 0.42, y, s: unit };
+    if (right >= 2.2 * unit) this.spare = { x: last + 1.1 * unit, y, s: unit };
+    else this.spare = small ? null : { x: Math.min(last, stage.x + stage.w - 1.2 * unit), y, s: unit };
+  }
+
+  /** Where the cat is at home on this visit. */
+  private get bed(): Place | null {
+    return this.cat.spot === 'candle' ? this.candle && { ...this.candle, x: this.candle.x + BY_CANDLE * this.candle.s } : this.rug;
+  }
+
+  /** Somebody is out on the shelf already. There is only one lamplighter. */
+  private get occupied(): boolean { return !!this.errand || this.helper.here || !!this.troupe; }
+
+  /** Every tenth level: the household takes a bow, if there is a stage for it. */
+  party(): void { this.partyDue = this.stage.w >= STAGE * 14; }
+
+  dizzy(): void { this.worlds.forEach(({ views }) => views.forEach((v) => { v.dizzy = 3.2; })); }
+
+  private stepVisitors(dt: number): void {
+    const still = this.reduced.matches;
+    const { cat, candle, penguin } = this;
+    this.quiet += dt;
+
+    if (this.partyDue && !this.occupied && !this.flame.person && !this.flame.out && !this.genie) {
+      this.partyDue = false;
+      this.troupe = new Troupe();
+      this.troupe.onSlide = () => this.onSlide();
+      cat.vanish();
+    }
+    this.troupe?.step(dt, this.w / 2 / this.troupeSize, still);
+    if (this.troupe?.done) this.troupe = null;
+
+    const fits = !!this.spare && !this.flame.out && !this.flame.person && !this.errand && !this.troupe;
+    const spare = this.spare ?? { x: 0, s: 1 };
+    this.helper.step(dt, this.needsHelp && fits, (this.w - spare.x) / spare.s + 1.5, still);
+
+    // Beside the candle there must be room for the cat, and a flame to swish at.
+    const beside = candle ? (this.w - candle.x) / candle.s : 0;
+    const warm = beside > 4.6 && this.worlds.length === 1 && this.flame.lit > 0.9 && !this.flame.covered && !this.flame.person;
+    const there = cat.phase !== 'away' && cat.spot === 'candle';
+    if (cat.phase !== 'away' && !this.bed) cat.vanish();
+    cat.step(dt, this.rug && !this.troupe ? this.quiet : 0, this.rug ? this.rug.x / this.rug.s + 3 : 0,
+      !!this.pile && this.books.hasTop, still, warm || there ? beside - BY_CANDLE + 3 : undefined);
+    this.flame.hush = cat.slept > 0 && cat.spot === 'candle';
+
+    if (!cat.slept) this.passed = false;
+    if (this.piped && !still && cat.slept > 35 && cat.spot === 'books' && !this.passed) {
+      this.passed = true;
+      if (this.canSlide && penguin.start()) this.onSlide();
+    }
+    const p = penguin.at(this.slide);
+    cat.peek = false;
+    if (p && this.rug && cat.slept && cat.spot === 'books' && Math.abs(p.y - this.rug.y) < 1) {
+      const dir = Math.cos(p.angle) < 0 ? -1 : 1;
+      const past = ((p.x - this.rug.x) * dir) / this.rug.s;
+      cat.peek = past > -9;
+      if (past > 2) {
+        cat.chase(dir, (penguin.pace(this.slide) / this.rug.s) * 1.05, this.w / this.rug.s + 4);
+        this.onChase();
+      }
+    }
+
+    this.books.night = isNight(new Date());
+    this.books.reading = cat.slept > 20 && cat.spot === 'books';
+    this.books.push = cat.push;
+    this.books.step(dt, cat.phase === 'away');
+  }
+
+  private get troupeSize(): number { return Math.min(this.s, 30, this.stage.w / STAGE); }
+
+  /** The pipe has to stay clear of the sides of the screen at its bends. */
+  private get canSlide(): boolean {
+    const room = 0.7 * Math.min(this.s, 30);
+    return this.slide.length > 1 && this.slide.slice(1, -1).every(({ x }) => x > room && x < this.w - room);
   }
 
   /** Begin the animation for a pour; `after` is what each world holds once it lands. */
@@ -305,30 +415,60 @@ export class Scene {
   wake(): void { this.quiet = 0; }
 
   /** Its cork has got away, so the bottle is not quite finished with. */
-  isCorkLoose(i: number): boolean { return this.errand?.bottle === i && !this.errand.fitted; }
+  isCorkLoose(i: number): boolean { return (this.errand?.bottle === i && !this.errand.fitted) || this.genie?.bottle === i; }
 
   /** Ice has melted. Returns whether somebody took the chance to slide. */
   thawed(): boolean {
-    return this.piped && !this.reduced.matches && Math.random() < SLIPPERY && this.penguin.start();
+    return this.piped && this.canSlide && !this.reduced.matches && Math.random() < SLIPPERY && this.penguin.start();
   }
 
   /** Whether this cork is one of those that miss. */
   private slips(w: number, i: number): boolean {
     // One pair of hands: not while the candle needs them, nor when a saved level is put back on the shelf.
-    if (w || this.worlds.length > 1 || this.errand || this.flame.person || this.flame.out || this.age < 1) return false;
-    if (this.reduced.matches || Math.random() >= CLUMSY) return false;
-    const errand = new Errand(i, this.worlds[0].homes[i].x > this.w / 2 ? 1 : -1, MOUTH_Y);
+    if (w || this.worlds.length > 1 || this.occupied || this.genie || this.flame.person || this.flame.out || this.age < 1) return false;
+    if (this.reduced.matches) return false;
+    const home = this.worlds[0].homes[i];
+    const luck = Math.random();
+    if (luck < RARE) {
+      // Nobody's head should disappear under the shelf above, or under the buttons.
+      if (home.y !== this.rowYs[0] || home.y + (MOUTH_Y - HEADROOM) * this.s < this.stage.y) return false;
+      this.genie = new Genie(i, LIQUIDS[colorOf(this.worlds[0].bottles[i][0])].hex);
+      this.onGenie();
+      return true;
+    }
+    if (luck >= RARE + CLUMSY) return false;
+    // The lamplighter has to have both feet on the screen while throwing.
+    const size = Math.min(1, 30 / this.s);
+    const sides = ([1, -1] as const).filter((side) => {
+      const x = home.x + side * (1.5 + 2 * size) * this.s;
+      return x > this.stage.x && x < this.stage.x + this.stage.w;
+    });
+    if (!sides.length) return false;
+    const near = home.x > this.w / 2 ? 1 : -1;
+    const errand = new Errand(i, sides.includes(near) ? near : sides[0], MOUTH_Y);
     errand.onBounce = () => this.onBounce();
-    errand.onFitted = () => {
-      const v = this.worlds[0].views[i];
-      v.cork = 0.55;
-      this.onCork();
-      this.burst(0, i, LIQUIDS[colorOf(this.worlds[0].bottles[i][0])].hex, 14);
-      this.onFitted();
-    };
+    errand.onFitted = () => this.fit(i);
     this.errand = errand;
     this.onSlip();
     return true;
+  }
+
+  /** The cork is in after all. */
+  private fit(i: number): void {
+    this.worlds[0].views[i].cork = 0.55;
+    this.onCork();
+    this.burst(0, i, LIQUIDS[colorOf(this.worlds[0].bottles[i][0])].hex, 14);
+    this.onFitted();
+  }
+
+  private stepGenie(dt: number): void {
+    const { genie } = this;
+    if (!genie) return;
+    genie.step(dt);
+    const corked = this.isCorked(0, genie.bottle);
+    if (corked && !genie.done) return;
+    this.genie = null;
+    if (corked) this.fit(genie.bottle);
   }
 
   private stepErrand(dt: number): void {
@@ -358,10 +498,11 @@ export class Scene {
     this.age += dt;
     if (this.candle) {
       const edge = (this.w - this.candle.x) / this.candle.s + 1;
-      this.flame.step(dt, edge, this.reduced.matches, !!this.errand);
+      this.flame.step(dt, edge, this.reduced.matches, this.occupied);
       this.mirror.step(dt, this.flame.look(), edge, this.reduced.matches);
     }
     this.stepErrand(dt);
+    this.stepGenie(dt);
     if (this.slide.length) this.penguin.step(dt, this.slide);
     else this.penguin.ride = -1;
     const done = this.pours.filter((p) => now - p.start >= TRAVEL + pourTime(p.count) + RETURN);
@@ -369,10 +510,7 @@ export class Scene {
       this.pours = this.pours.filter((p) => !done.includes(p));
       done.forEach((p) => { const v = this.worlds[p.world].views[p.from]; v.lift = 0; v.liftV = 0; p.onDone(); });
     }
-    this.quiet += dt;
-    this.cat.step(dt, this.quiet, this.rug.x / this.rug.s + 3, !!this.pile && this.books.hasTop, this.reduced.matches);
-    this.books.push = this.cat.push;
-    this.books.step(dt, this.cat.phase === 'away');
+    this.stepVisitors(dt);
     for (const b of this.bubbles) {
       b.life -= dt / 1.7;
       if (!this.reduced.matches) b.y -= dt * 1.7 * this.s;
@@ -391,6 +529,7 @@ export class Scene {
       v.slosh *= Math.exp(-dt * 2.6);
       v.shake = Math.max(0, v.shake - dt * 2.8);
       v.hic = Math.max(0, v.hic - dt);
+      v.dizzy = Math.max(0, v.dizzy - dt);
       const color = this.targets[w]?.[i] ?? null;
       if (color !== null) v.hintColor = color;
       v.hint = lerp(v.hint, color === null ? 0 : 1, k);
@@ -533,6 +672,7 @@ export class Scene {
         g.fillStyle = `rgba(4,9,10,${0.55 * (1 - this.flame.lit)})`;
         g.fillRect(0, 0, this.w, this.h);
       }
+      if (this.cat.spot === 'candle') this.cat.draw(g, this.bed!, this.now, this.reduced.matches);
       this.flame.draw(g, this.candle, this.now, this.reduced.matches);
     }
 
@@ -553,7 +693,7 @@ export class Scene {
       }
       g.restore();
       this.drawWorld(1);
-      this.cat.draw(g, down(this.rug), this.now, still);
+      if (this.rug && this.cat.spot === 'books') this.cat.draw(g, down(this.rug), this.now, still);
       g.restore();
       // A dark, cool sheen keeps the reflection behind the real bottles.
       for (const y of this.rowYs) {
@@ -575,7 +715,17 @@ export class Scene {
       g.restore();
     }
     this.penguin.draw(g, this.slide, Math.min(this.s, 30) * 0.95, this.now);
-    this.cat.draw(g, this.rug, this.now, this.reduced.matches);
+    if (this.rug && this.cat.spot === 'books') this.cat.draw(g, this.rug, this.now, this.reduced.matches);
+    if (this.genie) {
+      const { x, y } = this.worlds[0].homes[this.genie.bottle];
+      this.inUnits({ x, y: y + MOUTH_Y * this.s, s: this.s }, () => this.genie!.draw(g));
+    }
+    if (this.spare) this.inUnits(this.spare, () => this.helper.draw(g, this.reduced.matches));
+    if (this.troupe) {
+      const size = this.troupeSize;
+      const place = { x: this.stage.x + this.stage.w / 2, y: this.rowYs[this.rowYs.length - 1], s: size };
+      this.inUnits(place, () => this.troupe!.draw(g, this.w / 2 / size, this.now, this.reduced.matches));
+    }
     this.bubbles.forEach((b) => this.drawBubble(b));
 
     g.globalCompositeOperation = 'lighter';
@@ -588,6 +738,37 @@ export class Scene {
     }
     g.globalAlpha = 1;
     g.globalCompositeOperation = 'source-over';
+  }
+
+  private inUnits({ x, y, s }: Place, draw: () => void): void {
+    this.ctx.save();
+    this.ctx.translate(x, y);
+    this.ctx.scale(s, s);
+    draw();
+    this.ctx.restore();
+  }
+
+  /** Little stars around the neck, from too much undoing. */
+  private drawStars(x: number, y: number, strength: number): void {
+    const g = this.ctx;
+    const t = this.reduced.matches ? 0 : this.now * 3.4;
+    this.inUnits({ x, y: y + (MOUTH_Y + 0.55) * this.s, s: this.s }, () => {
+      g.fillStyle = '#ffdf8a';
+      for (let k = 0; k < 4; k++) {
+        const a = t + (k * TAU) / 4;
+        // Those behind the neck are fainter and smaller.
+        const near = (Math.sin(a) + 1) / 2;
+        const r = 0.17 + near * 0.12;
+        g.globalAlpha = strength * (0.3 + near * 0.7);
+        g.beginPath();
+        for (let p = 0; p < 10; p++) {
+          const b = -Math.PI / 2 + (p * Math.PI) / 5;
+          const d = p % 2 ? r * 0.45 : r;
+          g.lineTo(Math.cos(a) * 1.25 + Math.cos(b) * d, Math.sin(a) * 0.3 + Math.sin(b) * d);
+        }
+        g.fill();
+      }
+    });
   }
 
   /** Rises, wobbles and pops. */
@@ -670,7 +851,8 @@ export class Scene {
     // A hiccup is a small hop; the tilt stays below what counts as pouring.
     const hic = this.reduced.matches ? 0 : v.hic / 0.8;
     const y = v.y - (v.lift + Math.max(0, Math.sin((1 - hic) * Math.PI * 3)) * hic * 0.42) * s;
-    const wobble = Math.sin(hic * 24) * hic * 0.045;
+    const dizzy = clamp01(v.dizzy / 0.6);
+    const wobble = Math.sin(hic * 24) * hic * 0.045 + (this.reduced.matches ? 0 : Math.sin(this.now * 5 + i) * 0.03 * dizzy * (1 - hic));
 
     // Coloured light on the shelf, and a halo while the bottle is held or finished.
     const g = this.ctx;
@@ -687,6 +869,7 @@ export class Scene {
     const halo = Math.max(clamp01(v.lift / 0.55), v.cork * 0.4);
     if (halo > 0.01) this.halo(v.x, y - 2.9 * s, color, halo);
     this.drawBottle(v.x + shake, y, wobble, runs, w, i, v.cork);
+    if (dizzy > 0.02) this.drawStars(v.x + shake, y, dizzy * v.shown);
     if (v.hint > 0.02) this.drawHint(v.x + shake, y, LIQUIDS[v.hintColor].hex, v.hint * v.shown);
     g.globalAlpha = 1;
   }

@@ -10,6 +10,7 @@ import {
 import { HIDDEN, LIQUIDS, PEARL } from './palette';
 import { Run } from './run';
 import { Scene } from './scene';
+import { playfulTitle } from './title';
 import { currentLang, load, store } from './storage';
 
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
@@ -53,6 +54,11 @@ scene.cat.onKnock = () => {
   scene.books.knock();
   sound.thud();
 };
+scene.onSlide = () => sound.slide();
+scene.onChase = () => sound.meow();
+scene.onGenie = () => sound.genie();
+scene.cat.onSwish = () => scene.flame.blowOut(false);
+playfulTitle($('modes-title'), (k, back) => sound.hop(back ? 10 - k : k));
 scene.onSlip = () => sound.slip();
 scene.onBounce = () => sound.bounce();
 // With finished bottles hidden, this one had to wait for its cork.
@@ -165,7 +171,11 @@ function findTargets(): (number | null)[][] {
   return run.state.worlds.map((_, w) => moves.map((s) => s?.moves[w]?.color ?? null));
 }
 
+/** No pour helps any more. */
+const isStuck = (): boolean => !won && !isWon(run.level, run.state) && (lost || !usefulSteps(run.level, run.state).length);
+
 function refresh(): void {
+  scene.needsHelp = isStuck();
   scene.targets = findTargets();
   scene.selected = selected;
   scene.hidden = run.hidden;
@@ -248,6 +258,7 @@ function openLevel(nextMode: Mode, n: number, saved?: Run | null): void {
   selected = -1;
   lighting = false;
   won = false;
+  undos = 0;
   scene.taps = run.level.taps;
   scene.piped = mode === 'frost';
   scene.setBottles(run.state.worlds, true);
@@ -294,6 +305,7 @@ function pour(from: number, to: number): boolean {
   const before = count(to);
   const s = run.pour(from, to);
   if (!s) return false;
+  undos = 0;
   selected = -1;
   if (s.moves.some((m) => m?.fuse)) scene.finishPours(to);
   tidy(to);
@@ -416,9 +428,14 @@ function checkWin(): void {
   refresh();
   tidy();
   scene.celebrate();
+  if (level % 10 === 0) scene.party();
   sound.win();
   if (!modesDialog.open) nextBtn.focus({ preventScroll: true });
 }
+
+/** Undos in a row; the bottles can only take so many. */
+let undos = 0;
+const DIZZY_AT = 10;
 
 function undo(): void {
   if (undoBtn.disabled) return;
@@ -431,6 +448,11 @@ function undo(): void {
   scene.away = doneBottles();
   relayout(true);
   sound.undo();
+  undos++;
+  if (undos >= DIZZY_AT && undos % 5 === 0) {
+    scene.dizzy();
+    sound.dizzy();
+  }
   checkLost();
   persist();
   refresh();
@@ -508,6 +530,7 @@ function setLang(next: Lang): void {
   lang = next;
   text = TEXTS[lang];
   scene.books.shh = text.shh;
+  scene.books.bed = text.bed;
   translatePage(lang);
 }
 

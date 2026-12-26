@@ -142,6 +142,16 @@ export class Sound {
     this.tone(430, 0.25, 0.1, 0.07, 520, 'triangle');
     this.tone(500, 0.38, 0.16, 0.07, 400, 'triangle');
   }
+  /** Round and round, and slowly down. */
+  dizzy(): void {
+    for (let k = 0; k < 7; k++) this.tone(760 - k * 55 + (k % 2) * 130, k * 0.13, 0.17, 0.06, 700 - k * 55);
+  }
+  genie(): void {
+    [392, 494, 622, 740, 988].forEach((f, i) => this.glass(f, i * 0.08, 0.05, 0.6));
+    setTimeout(() => this.breath(700, 260, 0.9, 0.09, 'lowpass'), 2600);
+  }
+  /** A letter of the title hopping, up the scale on the way out and down on the way back. */
+  hop(k: number): void { this.tone([523, 587, 659, 784, 880][k % 5] * 2 ** Math.floor(k / 5), 0, 0.09, 0.07); }
   shush(): void { this.breath(5200, 3000, 0.5, 0.09, 'bandpass'); }
   /** A candle going out: one short breath. */
   blow(): void { this.breath(1100, 220, 0.4, 0.22, 'lowpass'); }

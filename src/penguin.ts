@@ -36,14 +36,22 @@ export class Penguin {
 
   step(dt: number, way: Point[]): void {
     if (this.ride < 0) return;
-    const length = total(way);
-    this.ride += (dt * Math.max(SLOWEST, length / RIDE)) / (length || 1);
+    this.ride += (dt * this.pace(way)) / (total(way) || 1);
     if (this.ride >= 1) this.ride = -1;
   }
 
+  /** Where it is now. */
+  at(way: Point[]): (Point & { angle: number }) | null {
+    return this.ride < 0 || way.length < 2 ? null : along(way, this.ride * total(way));
+  }
+
+  /** Its speed in pixels per second. */
+  pace(way: Point[]): number { return Math.max(SLOWEST, total(way) / RIDE); }
+
   draw(g: CanvasRenderingContext2D, way: Point[], s: number, now: number): void {
-    if (this.ride < 0 || way.length < 2) return;
-    const { x, y, angle } = along(way, this.ride * total(way));
+    const place = this.at(way);
+    if (!place) return;
+    const { x, y, angle } = place;
     const back = Math.cos(angle) < -0.1;
     const down = Math.abs(Math.sin(angle)) > 0.5;
     g.save();

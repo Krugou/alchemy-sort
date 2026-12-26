@@ -15,6 +15,14 @@ const AIM = 1.4;
 const SHOVE = 5.2;
 const PLEASED = 7;
 const STRETCH = 1.2;
+/** How often it prefers the warmth of the candle, and where it lies there, to the right of the flame. */
+const COLD = 0.4;
+export const BY_CANDLE = 2.9;
+/** Asleep by the candle: seconds until the tail goes up, and until it sweeps through the flame. */
+const TAIL_UP = 6;
+const SWISH = 9;
+/** Seconds before it dares to come back after a chase. */
+const REST = 12;
 const TAU = Math.PI * 2;
 
 const clamp01 = (v: number): number => Math.max(0, Math.min(1, v));
@@ -25,7 +33,12 @@ const PALE_FUR = '#f0d3ac';
 const INK = '#20150e';
 
 export class Cat {
-  phase: 'away' | 'in' | 'nudge' | 'sleep' | 'stretch' | 'out' = 'away';
+  phase: 'away' | 'in' | 'nudge' | 'sleep' | 'stretch' | 'out' | 'chase' = 'away';
+  /** By the candle everything is the other way round: it comes from the right and faces left. */
+  spot: 'books' | 'candle' = 'books';
+  /** One eye open, because something is coming. */
+  peek = false;
+  onSwish: () => void = () => {};
   /** Distance to the right of its place, in units. */
   x = 0;
   /** How far it has pushed the book. */
@@ -34,21 +47,42 @@ export class Cat {
   onStretch: () => void = () => {};
   private t = 0;
   private knocked = false;
+  private swished = false;
+  private rest = 0;
+  private hunt = { dir: 1, speed: 0, far: 0 };
+
+  /** Seconds asleep. */
+  get slept(): number { return this.phase === 'sleep' ? this.t : 0; }
+
+  /** After the penguin, until both are `far` away. */
+  chase(dir: 1 | -1, speed: number, far: number): void {
+    this.hunt = { dir, speed, far };
+    this.peek = false;
+    this.to('chase');
+  }
+
+  /** Gone at once, for the show. */
+  vanish(): void { this.to('away'); }
 
   private to(phase: Cat['phase']): void {
     this.phase = phase;
     this.t = 0;
   }
 
-  /** `quiet` is how long the player has been still, `edge` how far off the left side of the screen is. */
-  step(dt: number, quiet: number, edge: number, book: boolean, still: boolean): void {
+  /** `candleEdge` is given while the candle is worth lying beside, and is how far off the right side of the screen is.
+   *  `quiet` is how long the player has been still, `edge` how far off the left side of the screen is. */
+  step(dt: number, quiet: number, edge: number, book: boolean, still: boolean, candleEdge?: number): void {
     this.t += dt;
+    this.rest -= dt;
+    if (this.spot === 'candle' && candleEdge !== undefined) edge = candleEdge;
     const back = quiet < 0.5;
     if (this.phase !== 'nudge' || this.knocked) this.push = Math.max(0, this.push - dt * 3);
     switch (this.phase) {
       case 'away':
-        if (quiet > LONELY) {
-          this.x = still ? 0 : -edge;
+        if (quiet > LONELY && this.rest <= 0) {
+          this.spot = candleEdge !== undefined && Math.random() < COLD ? 'candle' : 'books';
+          this.swished = false;
+          this.x = still ? 0 : -(this.spot === 'candle' ? candleEdge! : edge);
           this.knocked = false;
           this.to('in');
         }
@@ -56,7 +90,7 @@ export class Cat {
       case 'in':
         this.x = Math.min(0, this.x + WALK * dt);
         if (back) this.to('out');
-        else if (this.x === 0) this.to(book && !still && Math.random() < NAUGHTY ? 'nudge' : 'sleep');
+        else if (this.x === 0) this.to(this.spot === 'books' && book && !still && Math.random() < NAUGHTY ? 'nudge' : 'sleep');
         break;
       case 'nudge':
         if (back) this.to('stretch');
@@ -71,7 +105,18 @@ export class Cat {
           }
         } else if (this.t > PLEASED) this.to('sleep');
         break;
+      case 'chase':
+        this.x += this.hunt.dir * this.hunt.speed * dt;
+        if (Math.abs(this.x) > this.hunt.far) {
+          this.rest = REST;
+          this.to('away');
+        }
+        break;
       case 'sleep':
+        if (this.spot === 'candle' && !still && !this.swished && this.t > SWISH) {
+          this.swished = true;
+          this.onSwish();
+        }
         if (back) {
           this.to('stretch');
           this.onStretch();
@@ -92,6 +137,7 @@ export class Cat {
     g.save();
     g.translate(place.x, place.y);
     g.scale(place.s, place.s);
+    if (this.spot === 'candle') g.scale(-1, 1);
     g.translate(this.x, 0);
     g.lineCap = 'round';
     g.lineJoin = 'round';
@@ -101,7 +147,13 @@ export class Cat {
     g.fill();
     if (this.phase === 'sleep') this.drawAsleep(g, t);
     else if (this.phase === 'nudge') this.drawSitting(g, t);
-    else this.drawStanding(g, t);
+    else if (this.phase === 'chase') this.drawStanding(g, t, 0, Math.sin(this.t * 24) * 0.55, this.hunt.dir < 0);
+    else {
+      const leaving = this.phase === 'out';
+      const stretching = this.phase === 'stretch';
+      const bow = stretching ? Math.sin(clamp01(this.t / STRETCH) * Math.PI) : 0;
+      this.drawStanding(g, t, bow, stretching ? 0 : Math.sin(this.x * (leaving ? 3 : 4)) * 0.3, leaving);
+    }
     g.restore();
   }
 
@@ -124,7 +176,7 @@ export class Cat {
   }
 
   /** The face, turned to the player. */
-  private drawHead(g: CanvasRenderingContext2D, x: number, y: number, eyes: 'shut' | 'open' | 'wide', turn = 0): void {
+  private drawHead(g: CanvasRenderingContext2D, x: number, y: number, eyes: 'shut' | 'open' | 'wide' | 'one', turn = 0): void {
     g.save();
     g.translate(x, y);
     g.rotate(turn);
@@ -146,7 +198,7 @@ export class Cat {
     this.blob(g, PALE_FUR, 0, 0.2, 0.27, 0.19);
     for (const dx of [-0.13, 0, 0.13]) this.line(g, DARK_FUR, 0.06, dx, -0.42, dx * 0.9, -0.27);
     for (const side of [-1, 1]) {
-      if (eyes === 'shut') this.line(g, INK, 0.045, side * 0.32, -0.02, side * 0.22, 0.06, side * 0.12, -0.02);
+      if (eyes === 'shut' || (eyes === 'one' && side < 0)) this.line(g, INK, 0.045, side * 0.32, -0.02, side * 0.22, 0.06, side * 0.12, -0.02);
       else {
         this.blob(g, '#dfe58a', side * 0.23, -0.03, 0.115, eyes === 'wide' ? 0.13 : 0.08);
         this.blob(g, INK, side * 0.23, -0.03, eyes === 'wide' ? 0.07 : 0.035, eyes === 'wide' ? 0.1 : 0.075);
@@ -163,8 +215,9 @@ export class Cat {
     const breath = Math.sin(t * 1.7) * 0.03;
     this.blob(g, FUR, 0.1, -0.68 - breath / 2, 1.38, 0.7 + breath);
     for (const x of [-0.05, 0.35, 0.75]) this.line(g, DARK_FUR, 0.1, x, -1.32 + Math.abs(x - 0.1) * 0.12 - breath, x + 0.14, -1.1, x + 0.08, -0.85);
-    this.line(g, DARK_FUR, 0.33, 1.3, -0.5, 1.3, -0.1, 0.5, -0.17, -0.25, -0.18);
-    this.drawHead(g, -0.85, -0.56, 'shut', -0.12);
+    if (this.spot === 'candle' && this.t > TAIL_UP && this.t < SWISH + 1.2) this.drawTail(g, t);
+    else this.line(g, DARK_FUR, 0.33, 1.3, -0.5, 1.3, -0.1, 0.5, -0.17, -0.25, -0.18);
+    this.drawHead(g, -0.85, -0.56, this.peek ? 'one' : 'shut', -0.12);
     g.fillStyle = 'rgba(255,240,205,.85)';
     g.textAlign = 'center';
     for (let k = 0; k < 3; k++) {
@@ -177,6 +230,18 @@ export class Cat {
       g.fillText('z', 0, 0);
       g.restore();
     }
+  }
+
+  /** Rising in its sleep, swaying, and then right through the flame. */
+  private drawTail(g: CanvasRenderingContext2D, t: number): void {
+    const up = ease(clamp01((this.t - TAIL_UP) / 1.8)) * (1 - ease(clamp01((this.t - SWISH - 0.25) / 0.6)));
+    const sweep = ease(clamp01((this.t - SWISH + 0.35) / 0.5));
+    const sway = Math.sin(t * 3) * 0.22 * (1 - sweep);
+    const x = 1.3 + (0.35 + sway + sweep * 1.75) * up;
+    const y = -0.4 - 3.9 * up;
+    this.line(g, DARK_FUR, 0.3, 1.15, -0.5, 1.9, -0.9 - up, 0.9 - sway, -1.2 - 2 * up, x, y);
+    // A little singed
+    if (sweep === 1) this.blob(g, '#2a1a10', x, y, 0.17, 0.17);
   }
 
   /** Sitting by the books, with one paw busy and both eyes on the player. */
@@ -203,12 +268,11 @@ export class Cat {
     this.drawHead(g, 0.02 + lean, -2.2, this.t < AIM || this.knocked ? 'open' : 'wide', 0.05);
   }
 
-  private drawStanding(g: CanvasRenderingContext2D, t: number): void {
-    const leaving = this.phase === 'out';
-    // Front end down, back end up.
-    const bow = this.phase === 'stretch' ? Math.sin(clamp01(this.t / STRETCH) * Math.PI) : 0;
-    const gait = this.phase === 'stretch' ? 0 : Math.sin(this.x * (leaving ? 3 : 4)) * 0.3;
-    g.scale(leaving ? -1 : 1, 1);
+  /** On all fours. A `bow` puts the front end down and the back end up; `gait` swings the legs. */
+  drawStanding(g: CanvasRenderingContext2D, t: number, bow: number, gait: number, left: boolean): void {
+    g.lineCap = 'round';
+    g.lineJoin = 'round';
+    g.scale(left ? -1 : 1, 1);
     const front = -1.25 + bow * 0.7;
     const rear = -1.25 - bow * 0.12;
     this.line(g, DARK_FUR, 0.24, -1.05, rear, -1.7, rear - 0.1, -1.55, -2.1, -1.8 + Math.sin(t * 3) * 0.12, -2.5);
