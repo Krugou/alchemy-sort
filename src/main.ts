@@ -46,6 +46,8 @@ let lost = false;
 let bottleButtons: HTMLButtonElement[] = [];
 
 scene.onCork = () => sound.cork();
+scene.flame.onOut = () => sound.blow();
+scene.flame.onLit = () => sound.light();
 scene.isCorked = (w, i) => isFinished(run.level, run.state, w, i);
 
 const count = (i: number): number => run.bottles[i].length;
@@ -461,6 +463,14 @@ window.addEventListener('keydown', (e) => {
     e.preventDefault();
     undo();
   }
+});
+
+let pointer = { x: 0, y: 0, t: -1000 };
+window.addEventListener('pointermove', (e) => {
+  const dt = (e.timeStamp - pointer.t) / 1000;
+  // After a longer gap the pointer may have come back from anywhere.
+  if (dt < 0.1 && !modesDialog.open) scene.brush(pointer.x, pointer.y, e.clientX, e.clientY, Math.max(dt, 0.004));
+  pointer = { x: e.clientX, y: e.clientY, t: e.timeStamp };
 });
 
 // Browsers allow audio only after a click or key press; this runs before the buttons' own handlers.

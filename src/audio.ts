@@ -114,6 +114,23 @@ export class Sound {
     [2637, 3520, 2093, 3136].forEach((f, i) => this.glass(f, i * 0.045 + Math.random() * 0.02, 0.035, 0.18));
     this.tone(900, 0.28, 0.09, 0.08, 1500);
   }
+  /** A candle going out: one short breath. */
+  blow(): void {
+    if (!this.ctx || this.muted) return;
+    const t = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noise;
+    const f = this.ctx.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.setValueAtTime(1100, t);
+    f.frequency.exponentialRampToValueAtTime(220, t + 0.35);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(0.22, t + 0.05);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.4);
+    src.connect(f).connect(g).connect(this.out);
+    src.start(t, Math.random() * 0.5, 0.45);
+  }
   light(): void {
     this.tone(180, 0, 0.3, 0.12, 520, 'triangle');
     this.glass(1760, 0.14, 0.06, 0.7);

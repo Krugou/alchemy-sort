@@ -1,3 +1,4 @@
+import { Candle, type Place } from './candle';
 import type { Bottle } from './engine';
 import { colorOf, hotAt, hotTarget, isFrozen, isHot, type WorldMove } from './modes';
 import {
@@ -67,7 +68,9 @@ export class Scene {
   private worlds: World[] = [];
   private pours: Pour[] = [];
   private sparks: Spark[] = [];
-  private candle: { x: number; y: number; s: number } | null = null;
+  /** Where the candle stands, if there is room for one. */
+  private candle: Place | null = null;
+  readonly flame = new Candle();
   private now = 0;
   private last = 0;
 
@@ -252,8 +255,14 @@ export class Scene {
     }
   }
 
+  /** The pointer moved from a to b in `dt` seconds. */
+  brush(ax: number, ay: number, bx: number, by: number, dt: number): void {
+    if (this.candle) this.flame.brush(this.candle, ax, ay, bx, by, dt);
+  }
+
   private step(dt: number): void {
     const now = this.now;
+    if (this.candle) this.flame.step(dt, (this.w - this.candle.x) / this.candle.s + 1, this.reduced.matches);
     const done = this.pours.filter((p) => now - p.start >= TRAVEL + pourTime(p.count) + RETURN);
     if (done.length) {
       this.pours = this.pours.filter((p) => !done.includes(p));
@@ -403,7 +412,14 @@ export class Scene {
     if (!this.bg.width) return;
     g.drawImage(this.bg, 0, 0);
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-    if (this.candle) this.drawCandle();
+    if (this.candle) {
+      if (this.flame.lit < 0.99) {
+        // The room goes dim, but the bottles stay bright enough to play.
+        g.fillStyle = `rgba(4,9,10,${0.55 * (1 - this.flame.lit)})`;
+        g.fillRect(0, 0, this.w, this.h);
+      }
+      this.flame.draw(g, this.candle, this.now, this.reduced.matches);
+    }
 
     if (this.worlds.length > 1) {
       g.save();
@@ -833,52 +849,6 @@ export class Scene {
     g.textBaseline = 'middle';
     g.fillStyle = GLYPH_INK[target];
     g.fillText(String(Math.max(1, left)), 0, 1);
-    g.restore();
-  }
-
-  private drawCandle(): void {
-    const g = this.ctx;
-    const { x, y, s } = this.candle!;
-    const t = this.reduced.matches ? 0 : this.now;
-    const flick = 1 + Math.sin(t * 9.3) * 0.05 + Math.sin(t * 23.7) * 0.035;
-    g.save();
-    g.translate(x, y);
-    g.scale(s, s);
-    g.fillStyle = '#7a5a2c';
-    g.beginPath();
-    g.roundRect(-1.35, -0.3, 2.7, 0.3, 0.12);
-    g.fill();
-    const wax = g.createLinearGradient(-0.65, 0, 0.65, 0);
-    wax.addColorStop(0, '#a98f66');
-    wax.addColorStop(0.4, '#ecdcb6');
-    wax.addColorStop(1, '#9c8159');
-    g.fillStyle = wax;
-    g.beginPath();
-    g.roundRect(-0.65, -3.5, 1.3, 3.2, [0.25, 0.18, 0, 0]);
-    g.roundRect(-0.72, -3.3, 0.3, 1.5, 0.15);
-    g.fill();
-    g.strokeStyle = '#2a1c10';
-    g.lineWidth = 0.09;
-    g.beginPath();
-    g.moveTo(0, -3.5);
-    g.lineTo(0.03, -3.85);
-    g.stroke();
-    g.globalCompositeOperation = 'lighter';
-    const glow = g.createRadialGradient(0, -4.4, 0, 0, -4.4, 5.5 * flick);
-    glow.addColorStop(0, 'rgba(255,190,96,.42)');
-    glow.addColorStop(0.3, 'rgba(255,150,60,.13)');
-    glow.addColorStop(1, 'rgba(255,140,50,0)');
-    g.fillStyle = glow;
-    g.fillRect(-6, -10.4, 12, 12);
-    const lean = Math.sin(t * 2.1) * 0.07;
-    for (const [size, color] of [[1, 'rgba(255,150,52,.9)'], [0.6, 'rgba(255,226,150,.95)']] as const) {
-      g.fillStyle = color;
-      g.beginPath();
-      g.moveTo(lean, -3.7 - 1.45 * size * flick);
-      g.bezierCurveTo(0.4 * size, -3.7 - 0.8 * size, 0.36 * size, -3.7, 0, -3.7);
-      g.bezierCurveTo(-0.36 * size, -3.7, -0.4 * size, -3.7 - 0.8 * size, lean, -3.7 - 1.45 * size * flick);
-      g.fill();
-    }
     g.restore();
   }
 }
