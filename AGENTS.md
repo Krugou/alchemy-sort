@@ -23,6 +23,10 @@ Krugou's Alchemy Sort is a potion-sorting puzzle in TypeScript, Vite and Canvas 
 | `src/reflection.ts` | What the mirror shows of the candle and the lamplighter |
 | `src/errand.ts` | A cork that gets away, and the run for a new one |
 | `src/helper.ts`, `src/genie.ts`, `src/troupe.ts` | Visitors: help when stuck, the genie, and the bow every tenth level |
+| `src/bedtime.ts`, `src/inspector.ts`, `src/fumes.ts` | More visitors: the lamplighter after an hour or two of play, the health inspector, and side effects of finished potions |
+| `src/mouse.ts`, `src/snails.ts` | The mouse who steals the bookmark, and the race while the player thinks |
+| `src/moods.ts` | Bottles that get impatient or sulk |
+| `src/tumble.ts` | The version number that falls in a heap |
 | `src/title.ts` | The menu title that sorts its own letters |
 | `src/penguin.ts` | The penguin on the copper pipe in Frost |
 | `src/books.ts` | The books on wide screens, and the bookworm who lives behind them |

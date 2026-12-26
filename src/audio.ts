@@ -155,6 +155,33 @@ export class Sound {
     const k = Math.round(place * 9);
     this.tone([523, 587, 659, 784, 880][k % 5] * 2 ** Math.floor(k / 5), 0, 0.09, 0.07);
   }
+  /** A small foot, three times. */
+  tap(): void { for (let k = 0; k < 3; k++) this.tone(310, k * 0.31, 0.05, 0.1, 190, 'triangle'); }
+  /** Deeply offended. */
+  hmph(): void {
+    this.tone(210, 0, 0.12, 0.16, 260, 'triangle');
+    this.tone(260, 0.13, 0.22, 0.14, 130, 'triangle');
+    this.breath(1500, 500, 0.35, 0.06, 'bandpass');
+  }
+  mouse(): void { [1900, 2300, 2100].forEach((f, k) => this.tone(f, k * 0.09, 0.06, 0.04, f * 1.2)); }
+  stamp(): void {
+    this.tone(150, 0, 0.12, 0.35, 60);
+    this.tone(420, 0, 0.04, 0.1, 200, 'triangle');
+  }
+  /** Down goes the inspector. */
+  faint(): void {
+    this.tone(700, 0, 0.4, 0.07, 240, 'triangle');
+    this.tone(110, 0.42, 0.2, 0.35, 48);
+  }
+  /** A side effect taking hold. */
+  poof(): void {
+    this.breath(500, 1800, 0.4, 0.1, 'bandpass');
+    [587, 740, 1047].forEach((f, k) => this.glass(f, 0.08 + k * 0.07, 0.05, 0.4));
+  }
+  /** A very small fanfare for a very small race. */
+  fanfare(): void { [784, 784, 784, 1047].forEach((f, k) => this.tone(f, k * 0.11, k === 3 ? 0.35 : 0.08, 0.05, f, 'triangle')); }
+  clatter(): void { for (let k = 0; k < 7; k++) this.tone(900 + ((k * 7) % 5) * 180, k * 0.05, 0.05, 0.07, 500, 'triangle'); }
+  climb(): void { [523, 659, 784, 1047].forEach((f, k) => this.tone(f, k * 0.07, 0.09, 0.06)); }
   shush(): void { this.breath(5200, 3000, 0.5, 0.09, 'bandpass'); }
   /** A candle going out: one short breath. */
   blow(): void { this.breath(1100, 220, 0.4, 0.22, 'lowpass'); }

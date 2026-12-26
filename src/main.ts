@@ -11,6 +11,9 @@ import { HIDDEN, LIQUIDS, PEARL } from './palette';
 import { Run } from './run';
 import { Scene } from './scene';
 import { playfulTitle } from './title';
+import { tumbler } from './tumble';
+import { Refusals } from './moods';
+import { visitAt } from './bedtime';
 import { countPlay, currentLang, load, store } from './storage';
 import { Stopwatch } from './playtime';
 
@@ -60,6 +63,20 @@ scene.onChase = () => sound.meow();
 scene.onGenie = () => sound.genie();
 scene.cat.onSwish = () => scene.flame.blowOut(false);
 playfulTitle($('modes-title'), (place, back) => sound.hop(back ? 1 - place : place));
+const setVersion = tumbler($('version'), { onFall: () => sound.clatter(), onClimb: () => sound.climb(), onWrong: () => sound.reject() });
+scene.onImpatient = () => sound.tap();
+scene.onStamp = () => sound.stamp();
+scene.onHiccup = () => sound.hiccup();
+scene.onFaint = () => sound.faint();
+scene.onEffect = () => sound.poof();
+scene.isCovered = () => modesDialog.open;
+scene.snails.onWin = () => sound.fanfare();
+scene.mouse.onTake = () => {
+  scene.books.mark = 'none';
+  sound.mouse();
+};
+scene.mouse.onPay = () => scene.books.pay();
+scene.books.onNotice = () => sound.squeak();
 scene.onSlip = () => sound.slip();
 scene.onBounce = () => sound.bounce();
 // With finished bottles hidden, this one had to wait for its cork.
@@ -260,6 +277,7 @@ function openLevel(nextMode: Mode, n: number, saved?: Run | null): void {
   lighting = false;
   won = false;
   undos = 0;
+  refusals.clear();
   scene.taps = run.level.taps;
   scene.piped = mode === 'frost';
   scene.setBottles(run.state.worlds, true);
@@ -281,6 +299,14 @@ function checkLost(): void {
   if (mode === 'classic' || mode === 'mirror' || mode === 'candle') return;
   const { path, exhausted } = solveLevel(run.level, run.state, 2000);
   lost = !path && exhausted;
+}
+
+/** Impossible pours, which some bottles take personally. */
+const refusals = new Refusals();
+function refuse(from: number, to: number): void {
+  if (!refusals.add(from, to)) return;
+  scene.sulk(to);
+  sound.hmph();
 }
 
 /** Taps in a row on one bottle; too many give it the hiccups. */
@@ -307,6 +333,7 @@ function pour(from: number, to: number): boolean {
   const s = run.pour(from, to);
   if (!s) return false;
   undos = 0;
+  refusals.clear();
   selected = -1;
   if (s.moves.some((m) => m?.fuse)) scene.finishPours(to);
   tidy(to);
@@ -375,6 +402,7 @@ function tap(i: number): void {
   if (won) return;
   // The player always comes first.
   stopFinishing();
+  scene.snails.scare();
   poke(i);
   if (lighting) {
     if (run.peek(i)) {
@@ -410,11 +438,13 @@ function tap(i: number): void {
     } else if (!isIdle(i)) {
       // Not a legal pour: assume the player changed their mind and wants this bottle.
       scene.shake(selected);
-      selected = i;
       sound.select(count(i));
+      refuse(selected, i);
+      selected = i;
     } else {
       scene.shake(i);
       sound.reject();
+      refuse(selected, i);
     }
   }
   refresh();
@@ -443,6 +473,8 @@ function undo(): void {
   stopFinishing();
   // Take the move back first, so that landing a last pour cannot count as a win.
   run.undo();
+  refusals.clear();
+  scene.snails.scare();
   selected = -1;
   lighting = false;
   scene.setBottles(run.state.worlds, false);
@@ -532,8 +564,9 @@ function setLang(next: Lang): void {
   text = TEXTS[lang];
   scene.books.shh = text.shh;
   scene.books.bed = text.bed;
+  scene.words = { still: text.still, approved: text.approved };
   translatePage(lang);
-  $('version').textContent = text.version(__VERSION__);
+  setVersion(text.version(__VERSION__));
 }
 
 function renderModes(): void {
@@ -574,10 +607,13 @@ const watch = new Stopwatch(performance.now() / 1000);
 /** Saves the time played so far, and shows it if the menu is open. */
 function clock(): void {
   watch.tick(performance.now() / 1000, !document.hidden);
-  const { today, total } = countPlay(watch.take());
-  $('played').replaceChildren(...[[text.playedToday, today], [text.playedTotal, total]].flatMap(([label, spent]) => {
+  const spent = watch.take();
+  const { today, total } = countPlay(spent);
+  const visit = visitAt(today, spent);
+  if (visit) scene.visit(visit);
+  $('played').replaceChildren(...[[text.playedToday, today], [text.playedTotal, total]].flatMap(([label, time]) => {
     const s = document.createElement('span');
-    s.textContent = `${label} ${text.time(spent as number)}`;
+    s.textContent = `${label} ${text.time(time as number)}`;
     return [s, ' '];
   }));
 }

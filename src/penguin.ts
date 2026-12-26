@@ -48,7 +48,7 @@ export class Penguin {
   /** Its speed in pixels per second. */
   pace(way: Point[]): number { return Math.max(SLOWEST, total(way) / RIDE); }
 
-  draw(g: CanvasRenderingContext2D, way: Point[], s: number, now: number): void {
+  draw(g: CanvasRenderingContext2D, way: Point[], s: number, now: number, snow = true): void {
     const place = this.at(way);
     if (!place) return;
     const { x, y, angle } = place;
@@ -103,6 +103,10 @@ export class Penguin {
     g.quadraticCurveTo(-0.2, -1.05 - flap, -0.55, -1.12 - flap);
     g.stroke();
     // Snow thrown up behind
+    if (!snow) {
+      g.restore();
+      return;
+    }
     g.fillStyle = 'rgba(236,247,252,.75)';
     for (let k = 0; k < 6; k++) {
       const u = (now * 2.4 + k / 6) % 1;

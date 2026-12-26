@@ -18,6 +18,9 @@ const UP_FOR = 2.4;
 const SIGN_AT = 4;
 const FORGIVE = 8;
 const RETURN = 2.2;
+/** Seconds: until a theft is noticed, and until there is a new bookmark. */
+const NOTICE = 1.3;
+const CHEESY = 40;
 
 const clamp01 = (v: number): number => Math.max(0, Math.min(1, v));
 const ease = (t: number): number => t * t * (3 - 2 * t);
@@ -33,6 +36,10 @@ export class Books {
   private open = 0;
   /** How far the cat has pushed the top book. */
   push = 0;
+  /** What keeps the place in the middle book. */
+  mark: 'ribbon' | 'none' | 'cheese' = 'ribbon';
+  onNotice: () => void = () => {};
+  private cheesy = 0;
   /** The top book in the air, seen from its place on the pile. */
   fall: { x: number; y: number; vx: number; vy: number; turn: number } | null = null;
   gone = false;
@@ -61,6 +68,12 @@ export class Books {
     return this.sign;
   }
 
+  /** The bookmark has turned into cheese. */
+  pay(): void {
+    this.mark = 'cheese';
+    this.cheesy = 0;
+  }
+
   /** Off the edge it goes. */
   knock(): void {
     if (this.hasTop) this.fall = { x: -this.push, y: 0, vx: -4.5, vy: 0, turn: 0 };
@@ -72,6 +85,16 @@ export class Books {
     this.since += dt;
     this.stay -= dt;
     this.shake = Math.max(0, this.shake - dt * 1.6);
+    if (this.mark === 'cheese') {
+      const before = this.cheesy;
+      this.cheesy += dt;
+      if (before < NOTICE && this.cheesy >= NOTICE) {
+        this.stay = UP_FOR + 1;
+        this.shake = 1;
+        this.onNotice();
+      }
+      if (this.cheesy > CHEESY) this.mark = 'ribbon';
+    }
     const reading = this.reading && this.hasTop;
     this.up += (((this.stay > 0 || reading) && this.back < 0 ? 1 : 0) - this.up) * (1 - Math.exp(-dt * (reading ? 3 : 9)));
     this.open += ((reading ? 1 : 0) - this.open) * (1 - Math.exp(-dt * 6));
@@ -121,9 +144,41 @@ export class Books {
       if (this.open > 0.05) drawReading(g, y + 0.95, this.open, still ? 0 : now);
     }
     this.drawBook(g, 0, 0, 0, 0);
+    this.drawMark(g);
     this.drawBook(g, 1, 0, -PILE[0][1], 0);
     if (this.hasTop) this.drawBook(g, TOP, -this.push, -LOW, 0);
     if (this.fall) this.drawBook(g, TOP, this.fall.x, -LOW + this.fall.y, this.fall.turn);
+    g.restore();
+  }
+
+  private drawMark(g: CanvasRenderingContext2D): void {
+    if (this.mark === 'none') return;
+    g.save();
+    g.translate(-2.15, -1.45);
+    if (this.mark === 'ribbon') {
+      g.fillStyle = '#c8372f';
+      g.beginPath();
+      g.moveTo(0, -0.08);
+      g.quadraticCurveTo(-0.85, -0.14, -0.95, 0.72);
+      g.lineTo(-0.83, 0.6);
+      g.lineTo(-0.7, 0.72);
+      g.quadraticCurveTo(-0.65, 0.12, 0, 0.12);
+      g.fill();
+    } else {
+      g.fillStyle = '#f3cf4e';
+      g.beginPath();
+      g.moveTo(0.1, -0.3);
+      g.lineTo(-0.95, -0.12);
+      g.lineTo(-0.95, 0.3);
+      g.lineTo(0.1, 0.34);
+      g.fill();
+      g.fillStyle = '#d3a52e';
+      for (const [x, y, r] of [[-0.72, 0.1, 0.1], [-0.42, -0.02, 0.07], [-0.4, 0.2, 0.06]]) {
+        g.beginPath();
+        g.arc(x, y, r, 0, Math.PI * 2);
+        g.fill();
+      }
+    }
     g.restore();
   }
 

@@ -94,6 +94,9 @@ const en = {
   /** On the bookworm's sign, so it has to be short. */
   shh: 'Shh!',
   bed: 'Go to bed!',
+  /** On the lamplighter's sign after an hour, and on the inspector's label. */
+  still: 'Still here?',
+  approved: 'Approved',
   version: (v: string) => `Version ${v}`,
   time: timeIn('h'),
   playedToday: 'Played today',
@@ -198,6 +201,8 @@ const fi: Text = {
   undoOrAdd: 'Kumoa tai lisää pullo.',
   shh: 'Hys!',
   bed: 'Nukkumaan!',
+  still: 'Vieläkö täällä?',
+  approved: 'Hyväksytty',
   version: (v: string) => `Versio ${v}`,
   time: timeIn('t'),
   playedToday: 'Pelattu tänään',

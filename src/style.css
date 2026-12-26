@@ -250,6 +250,7 @@ footer { display: grid; justify-items: center; gap: 10px; }
   #languages { margin-top: 6px; padding-top: 4px; }
   /* On either side of the languages, as there is no height to spare. */
   #played { display: grid; align-content: center; justify-items: start; width: 34%; height: 44px; margin-top: -44px; font-size: 14px; white-space: nowrap; }
+  #version .letters { pointer-events: auto; }
   #version { margin-top: -29px; padding: 0 8px 14px; text-align: right; pointer-events: none; }
   .settings { grid-row: 3; }
   .settings .icon { width: 32px; height: 40px; }

@@ -3,10 +3,16 @@ import { Candle, type Place } from './candle';
 import { BY_BOOKS, BY_CANDLE, Cat } from './cat';
 import { CLUMSY, drawCork, Errand } from './errand';
 import { Penguin, type Point, SLIPPERY } from './penguin';
+import { Bedtime, type Visit } from './bedtime';
+import { type Guest, POTENT, SideEffect } from './fumes';
+import { drawStamp, Inspector, RANDOM_CHECK } from './inspector';
+import { BORED, drawBack, drawLegs, drawWatch, LATE, SULK, sulking } from './moods';
+import { BY_RIBBON, HOLE, Mouse } from './mouse';
+import { Snails } from './snails';
 import { Reflection } from './reflection';
 import { Genie, HEADROOM, RARE } from './genie';
 import { Helper } from './helper';
-import { isNight } from './lamplighter';
+import { isNight, sprout } from './lamplighter';
 import { STAGE, Troupe } from './troupe';
 import type { Bottle } from './engine';
 import { colorOf, hotAt, hotTarget, isFrozen, isHot, type WorldMove } from './modes';
@@ -33,6 +39,8 @@ interface View {
   /** Time left of seeing stars. */
   dizzy: number;
   hintColor: number;
+  /** Time left of sulking. */
+  sulk: number;
   cork: number;
   /** 1 on the shelf, 0 once put away. */
   shown: number;
@@ -107,6 +115,22 @@ export class Scene {
   private spare: Place | null = null;
   private troupe: Troupe | null = null;
   private partyDue = false;
+  private inspector: Inspector | null = null;
+  /** The approved bottle, and when that was. */
+  private stamp: { bottle: number; at: number } | null = null;
+  private notice: Bedtime | null = null;
+  private noticeDue: Visit | null = null;
+  private effect: SideEffect | null = null;
+  readonly mouse = new Mouse();
+  /** Chances the mouse has had during this quiet spell, and during this nap. */
+  private squeezed = { quiet: false, nap: false };
+  readonly snails = new Snails();
+  /** A phone, and room for somebody wider than one person beside the last bottle. */
+  private small = false;
+  private roomy = false;
+  /** Seconds the same bottle has been held. */
+  private held = 0;
+  private holding = -1;
   /** The player is stuck, and somebody could point that out. */
   needsHelp = false;
   /** The copper pipe from end to end, along the top of the shelves. */
@@ -140,6 +164,15 @@ export class Scene {
   onGenie: () => void = () => {};
   onBounce: () => void = () => {};
   onFitted: () => void = () => {};
+  onImpatient: () => void = () => {};
+  onStamp: () => void = () => {};
+  onHiccup: () => void = () => {};
+  onFaint: () => void = () => {};
+  onEffect: () => void = () => {};
+  /** Written on the lamplighter's sign, and on the inspector's label. */
+  words = { still: '', approved: '' };
+  /** Something covers the shelf, so visitors had better wait. */
+  isCovered: () => boolean = () => false;
   reduced = matchMedia('(prefers-reduced-motion: reduce)');
 
   constructor(private canvas: HTMLCanvasElement) {
@@ -163,7 +196,11 @@ export class Scene {
     this.genie = null;
     this.troupe = null;
     this.partyDue = false;
+    this.inspector?.leave();
     if (fresh) {
+      this.inspector = null;
+      this.effect = null;
+      this.stamp = null;
       this.helper.leave();
       this.sparks = [];
       this.age = 0;
@@ -232,7 +269,7 @@ export class Scene {
       world.homes = world.sign === 1 ? homes : homes.map(({ x, y }) => ({ x, y: -(y + this.thickness) }));
       world.homes.forEach((home, i) => {
         world.views[i] ??= {
-          x: home.x, y: home.y - s * 0.8, lift: 0, liftV: 0, slosh: 1, shake: 0, hic: 0, dizzy: 0, hint: 0, hintColor: 0, cork: 0, shown: this.away[i] ? 0 : 1, swirl: 0, swirlColors: [0, 0],
+          x: home.x, y: home.y - s * 0.8, lift: 0, liftV: 0, slosh: 1, shake: 0, hic: 0, dizzy: 0, hint: 0, hintColor: 0, sulk: 0, cork: 0, shown: this.away[i] ? 0 : 1, swirl: 0, swirlColors: [0, 0],
         };
         if (!glide || world.views[i].shown < 0.02) Object.assign(world.views[i], home);
       });
@@ -258,7 +295,7 @@ export class Scene {
   private findRoom(row: Home[], y: number): void {
     const { stage, s } = this;
     const unit = Math.min(s, 30);
-    const small = Math.min(this.w, this.h) < 500;
+    const small = this.small = Math.min(this.w, this.h) < 500;
     const left = Math.min(...row.map((p) => p.x)) - 1.15 * s - stage.x;
     const last = Math.max(...row.map((p) => p.x)) + 1.15 * s;
     const right = stage.x + stage.w - last;
@@ -269,6 +306,7 @@ export class Scene {
     else this.rug = small ? null : { x: this.w * 0.42, y, s: unit };
     if (right >= 2.2 * unit) this.spare = { x: last + 1.1 * unit, y, s: unit };
     else this.spare = small ? null : { x: Math.min(last, stage.x + stage.w - 1.2 * unit), y, s: unit };
+    this.roomy = !small || right >= 5 * unit;
   }
 
   /** Where the cat is at home on this visit. */
@@ -277,12 +315,118 @@ export class Scene {
   }
 
   /** Somebody is out on the shelf already. There is only one lamplighter. */
-  private get occupied(): boolean { return !!this.errand || this.helper.here || !!this.troupe; }
+  private get occupied(): boolean { return !!this.errand || this.helper.here || !!this.troupe || !!this.inspector || !!this.notice || !!this.effect; }
 
   /** Every tenth level: the household takes a bow, if there is a stage for it. */
   party(): void { this.partyDue = this.stage.w >= STAGE * 14; }
 
   dizzy(): void { this.worlds.forEach(({ views }) => views.forEach((v) => { v.dizzy = 3.2; })); }
+
+  /** The player has been here for an hour, or two. */
+  visit(visit: Visit): void { this.noticeDue = visit; }
+
+  /** The bottle turns its back on whoever keeps asking. */
+  sulk(i: number): void { this.worlds.forEach(({ views }) => { views[i].sulk = SULK; }); }
+
+  /** Whether everybody is at home and the candle can do without help. */
+  private get free(): boolean { return !this.occupied && !this.flame.person && !this.flame.out && !this.genie && !this.partyDue; }
+
+  /** A bottle has just been corked: somebody may take an interest. */
+  private corked(i: number): void {
+    if (this.reduced.matches || this.age < 1 || this.worlds.length > 1) return;
+    const luck = Math.random();
+    if (luck < POTENT) this.release(i);
+    else if (luck < POTENT + RANDOM_CHECK) this.inspect();
+  }
+
+  /** The fumes find whoever is out already, or somebody who was just passing. */
+  private release(i: number): void {
+    if (this.flame.person || this.errand || this.helper.here) {
+      sprout();
+      this.onEffect();
+      return;
+    }
+    if (!this.free || !this.spare || !this.roomy) return;
+    const guests: Guest[] = this.cat.phase === 'away' ? ['cat', 'penguin', 'lamplighter'] : ['penguin', 'lamplighter'];
+    const guest = guests[Math.floor(Math.random() * guests.length)];
+    this.effect = new SideEffect(guest, i, LIQUIDS[colorOf(this.worlds[0].bottles[i][0])].hex, this.spareEdge);
+    this.effect.onEffect = () => this.onEffect();
+  }
+
+  /** To the finished bottle on the lowest shelf that is nearest to a side of the screen. */
+  private inspect(): void {
+    if (!this.free || this.small) return;
+    const { homes } = this.worlds[0];
+    const shelf = this.rowYs[this.rowYs.length - 1];
+    const reach = (i: number): number => Math.min(homes[i].x, this.w - homes[i].x);
+    const [i] = homes.map((_, k) => k).filter((k) => homes[k].y === shelf && !this.away[k] && this.isCorked(0, k) && this.stamp?.bottle !== k).sort((a, b) => reach(a) - reach(b));
+    if (i === undefined) return;
+    const side = homes[i].x > this.w / 2 ? 1 : -1;
+    const inspector = new Inspector(i, side, this.inspectorEdge(i, side));
+    inspector.onStamp = () => {
+      this.stamp = { bottle: i, at: this.now };
+      this.onStamp();
+    };
+    inspector.onHiccup = () => {
+      this.hiccup(i);
+      this.onHiccup();
+    };
+    inspector.onFaint = () => this.onFaint();
+    this.inspector = inspector;
+  }
+
+  private get personSize(): number { return Math.min(this.s, 30); }
+  private inspectorX(i: number, side: number): number { return this.worlds[0].homes[i].x + side * (1.1 * this.s + 1.05 * this.personSize); }
+  private inspectorEdge(i: number, side: number): number {
+    const x = this.inspectorX(i, side);
+    return (side === 1 ? this.w - x : x) / this.personSize + 1.5;
+  }
+  private get spareEdge(): number { return this.spare ? (this.w - this.spare.x) / this.spare.s + 2.5 : 0; }
+
+  private stepGuests(dt: number, still: boolean): void {
+    const { inspector, effect, notice, spare, mouse, cat, pile } = this;
+    if (inspector) {
+      if (inspector.bottle >= this.worlds[0].homes.length || this.away[inspector.bottle] || !this.isCorked(0, inspector.bottle)) inspector.leave();
+      inspector.step(dt, this.inspectorEdge(inspector.bottle, inspector.side));
+      if (inspector.phase === 'done' || this.small) this.inspector = null;
+    }
+    if (this.stamp && !this.isCorked(0, this.stamp.bottle)) this.stamp = null;
+
+    if (effect) {
+      effect.step(dt, this.spareEdge, spare ? spare.y / spare.s + 1 : 0);
+      if (effect.phase === 'done' || !spare || !this.roomy) this.effect = null;
+    }
+
+    if (this.noticeDue && this.free && !this.isCovered() && !this.needsHelp) {
+      // Where there is no room for them, they never ask.
+      if (spare && this.roomy) this.notice = new Bedtime(this.noticeDue, this.spareEdge, still);
+      this.noticeDue = null;
+    }
+    if (notice) {
+      notice.step(dt, this.spareEdge, still, this.needsHelp || this.flame.out);
+      if (notice.phase === 'done' || !spare || !this.roomy) this.notice = null;
+    }
+
+    const hole = pile ? pile.x / pile.s : 0;
+    const chance = (): void => { if (Math.random() < 0.5) mouse.start(hole + BY_RIBBON + 1.5); };
+    if (hole >= HOLE && !still && this.worlds.length === 1 && this.books.mark === 'ribbon') {
+      if (this.quiet < 1) this.squeezed.quiet = false;
+      else if (this.quiet > 22 && this.quiet < 40 && !this.squeezed.quiet) {
+        this.squeezed.quiet = true;
+        chance();
+      }
+      if (!cat.slept) this.squeezed.nap = false;
+      else if (cat.slept > 9 && cat.spot === 'books' && !this.squeezed.nap) {
+        this.squeezed.nap = true;
+        chance();
+      }
+    }
+    mouse.step(dt, this.quiet < 0.5, hole + BY_RIBBON + 1.5);
+    cat.sigh = mouse.here && cat.slept > 0 && cat.spot === 'books';
+    if (cat.sigh) cat.peek = true;
+
+    this.snails.step(dt, !still && !this.small && this.worlds.length === 1);
+  }
 
   private stepVisitors(dt: number): void {
     const still = this.reduced.matches;
@@ -298,7 +442,8 @@ export class Scene {
     this.troupe?.step(dt, this.w / 2 / this.troupeSize, still);
     if (this.troupe?.done) this.troupe = null;
 
-    const fits = !!this.spare && !this.flame.out && !this.flame.person && !this.errand && !this.troupe;
+    const fits = !!this.spare && !this.flame.out && !this.flame.person && !this.errand && !this.troupe
+      && !this.inspector && !this.notice && !this.effect;
     const spare = this.spare ?? { x: 0, s: 1 };
     this.helper.step(dt, this.needsHelp && fits, (this.w - spare.x) / spare.s + 1.5, still);
 
@@ -327,6 +472,8 @@ export class Scene {
         this.onChase();
       }
     }
+
+    this.stepGuests(dt, still);
 
     this.books.night = isNight(new Date());
     this.books.reading = cat.slept > 20 && cat.spot === 'books';
@@ -363,6 +510,8 @@ export class Scene {
         duration = Math.max(duration, pourTime(move.count));
       }
       world.bottles = after[w];
+      // No time for moods now.
+      if (move) for (const i of [move.from, move.to]) world.views[i].sulk = 0;
     });
     return { delay: TRAVEL, duration };
   }
@@ -459,6 +608,7 @@ export class Scene {
     this.onCork();
     this.burst(0, i, LIQUIDS[colorOf(this.worlds[0].bottles[i][0])].hex, 14);
     this.onFitted();
+    this.corked(i);
   }
 
   private stepGenie(dt: number): void {
@@ -483,6 +633,7 @@ export class Scene {
 
   /** The bottle hops, wobbles and lets go of a bubble. */
   hiccup(i: number): void {
+    this.inspector?.shock();
     this.worlds.forEach(({ views, homes, bottles, sign }) => {
       views[i].hic = 0.8;
       const top = bottles[i].at(-1);
@@ -511,6 +662,15 @@ export class Scene {
       done.forEach((p) => { const v = this.worlds[p.world].views[p.from]; v.lift = 0; v.liftV = 0; p.onDone(); });
     }
     this.stepVisitors(dt);
+    if (this.selected !== this.holding) {
+      this.holding = this.selected;
+      this.held = 0;
+    }
+    if (this.selected >= 0 && !this.isCovered()) {
+      const before = this.held;
+      this.held += dt;
+      if ([BORED, LATE].some((at) => before < at && this.held >= at)) this.onImpatient();
+    }
     for (const b of this.bubbles) {
       b.life -= dt / 1.7;
       if (!this.reduced.matches) b.y -= dt * 1.7 * this.s;
@@ -530,6 +690,7 @@ export class Scene {
       v.shake = Math.max(0, v.shake - dt * 2.8);
       v.hic = Math.max(0, v.hic - dt);
       v.dizzy = Math.max(0, v.dizzy - dt);
+      v.sulk = Math.max(0, v.sulk - dt);
       const color = this.targets[w]?.[i] ?? null;
       if (color !== null) v.hintColor = color;
       v.hint = lerp(v.hint, color === null ? 0 : 1, k);
@@ -546,6 +707,7 @@ export class Scene {
         if (v.cork === 0 && !this.away[i]) {
           this.onCork();
           this.burst(w, i, LIQUIDS[colorOf(bottles[i][0])].hex, 14);
+          if (!w) this.corked(i);
         }
         v.cork = Math.min(1, v.cork + dt * 3.2);
       }
@@ -714,6 +876,11 @@ export class Scene {
       this.errand.draw(g, Math.min(1, 30 / this.s));
       g.restore();
     }
+    if (this.worlds.length) {
+      const front = Math.max(9, this.thickness);
+      this.snails.draw(g, this.w, this.rowYs[this.rowYs.length - 1] + this.thickness, front * 0.95, this.now);
+    }
+    if (this.pile) this.inUnits({ ...this.pile, x: this.pile.x + BY_RIBBON * this.pile.s }, () => this.mouse.draw(g));
     this.penguin.draw(g, this.slide, Math.min(this.s, 30) * 0.95, this.now);
     if (this.rug && this.cat.spot === 'books') this.cat.draw(g, this.rug, this.now, this.reduced.matches);
     if (this.genie) {
@@ -721,6 +888,21 @@ export class Scene {
       this.inUnits({ x, y: y + MOUTH_Y * this.s, s: this.s }, () => this.genie!.draw(g));
     }
     if (this.spare) this.inUnits(this.spare, () => this.helper.draw(g, this.reduced.matches));
+    if (this.spare && this.notice) {
+      const room = (this.w - this.spare.x) / this.spare.s;
+      this.inUnits(this.spare, () => this.notice!.draw(g, this.words.still, room, this.reduced.matches));
+    }
+    if (this.spare && this.effect) {
+      const home = this.worlds[0].homes[this.effect.bottle] ?? this.spare;
+      const { x, y, s } = this.spare;
+      const mouth = { x: (home.x - x) / s, y: (home.y + (MOUTH_Y - 0.5) * this.s - y) / s };
+      this.inUnits(this.spare, () => this.effect!.draw(g, mouth, this.now));
+    }
+    if (this.inspector) {
+      const { bottle, side } = this.inspector;
+      const x = this.inspectorX(bottle, side);
+      this.inUnits({ x, y: this.worlds[0].homes[bottle].y, s: this.personSize }, () => this.inspector!.draw(g));
+    }
     if (this.troupe) {
       const size = this.troupeSize;
       const place = { x: this.stage.x + this.stage.w / 2, y: this.rowYs[this.rowYs.length - 1], s: size };
@@ -868,7 +1050,15 @@ export class Scene {
     g.restore();
     const halo = Math.max(clamp01(v.lift / 0.55), v.cork * 0.4);
     if (halo > 0.01) this.halo(v.x, y - 2.9 * s, color, halo);
-    this.drawBottle(v.x + shake, y, wobble, runs, w, i, v.cork);
+    const at = { x: v.x + shake, y, s };
+    const now = this.reduced.matches ? 0 : this.now;
+    const bored = i === this.selected ? clamp01((this.held - BORED) / 0.4) : 0;
+    if (bored) this.inUnits(at, () => drawLegs(g, Math.max(0.3, v.lift), bored, now));
+    const mood = sulking(v.sulk, this.reduced.matches);
+    this.drawBottle(v.x + shake, y, wobble, runs, w, i, Math.max(v.cork, mood.cork), mood.turn);
+    if (mood.back) this.inUnits(at, () => drawBack(g, MOUTH_Y, v.sulk, now));
+    if (bored && this.held > LATE) this.inUnits(at, () => drawWatch(g, this.held - LATE, now));
+    if (w === 0 && this.stamp?.bottle === i) this.inUnits(at, () => drawStamp(g, this.words.approved, this.now - this.stamp!.at));
     if (dizzy > 0.02) this.drawStars(v.x + shake, y, dizzy * v.shown);
     if (v.hint > 0.02) this.drawHint(v.x + shake, y, LIQUIDS[v.hintColor].hex, v.hint * v.shown);
     g.globalAlpha = 1;

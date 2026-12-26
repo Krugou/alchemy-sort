@@ -13,6 +13,8 @@ export interface Pose {
   bow?: number;
   /** Raises the other arm and waves it, from -1 to 1. */
   wave?: number;
+  /** On a chair that is drawn by `behind`. */
+  sit?: boolean;
   /** Whatever they carry, drawn behind or in front of them, facing right. */
   behind?: (line: Line) => void;
   front?: () => void;
@@ -21,6 +23,12 @@ export interface Pose {
 export type Line = (color: string, width: number, ...points: number[]) => void;
 
 const TAU = Math.PI * 2;
+
+/** Seconds that a side effect of a potion lasts. */
+const HAIRY = 7;
+let sprouted = -Infinity;
+/** An enormous moustache, for a while. */
+export function sprout(): void { sprouted = performance.now() / 1000; }
 
 /** When everybody should be in bed. */
 export const isNight = (date: Date): boolean => date.getHours() < 5;
@@ -72,7 +80,12 @@ export function drawLamplighter(g: CanvasRenderingContext2D, pose: Pose, hat = h
     g.arc(x, y, r, 0, TAU);
     g.fill();
   };
-  for (const swing of [-stride, stride]) {
+  if (pose.sit) {
+    for (const x of [0.36, 0.46]) {
+      line(pyjamas ? '#7f9cc0' : '#4b3a2c', 0.2, 0, -0.62, x, -0.6, x + 0.02, -0.12);
+      line(pyjamas ? '#d98aa0' : '#2a1a10', 0.18, x + 0.02, -0.09, x + 0.15, -0.09);
+    }
+  } else for (const swing of [-stride, stride]) {
     const foot = swing * 0.26;
     line(pyjamas ? '#7f9cc0' : '#4b3a2c', 0.2, 0, -0.62, foot, -0.12);
     line(pyjamas ? '#d98aa0' : '#2a1a10', 0.18, foot, -0.09, foot + 0.13, -0.09);
@@ -130,6 +143,22 @@ export function drawLamplighter(g: CanvasRenderingContext2D, pose: Pose, hat = h
     g.ellipse(0.17, -1.58, 0.07, 0.11 * yawn, 0, 0, TAU);
     g.fill();
   } else dot('#20150e', 0.14, -1.73, mood === 'startled' ? 0.055 : 0.038);
+  const hairy = performance.now() / 1000 - sprouted;
+  const hair = Math.min(1, hairy / 0.35, (HAIRY - hairy) / 0.35);
+  if (hair > 0) {
+    g.save();
+    g.translate(0.18, -1.6);
+    g.scale(hair, hair);
+    g.fillStyle = '#5a3320';
+    for (const side of [-1, 1]) {
+      g.beginPath();
+      g.moveTo(0, -0.06);
+      g.bezierCurveTo(side * 0.25, -0.16, side * 0.42, 0.14, side * 0.68, -0.22);
+      g.bezierCurveTo(side * 0.66, 0.2, side * 0.25, 0.3, 0, 0.08);
+      g.fill();
+    }
+    g.restore();
+  }
   drawHat(g, hat, line, dot, stride);
   pose.front?.();
   g.restore();
