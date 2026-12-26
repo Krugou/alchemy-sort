@@ -35,8 +35,6 @@ export function allowStats(yes: boolean): void {
   gtag('config', ID, {
     allow_google_signals: false,
     allow_ad_personalization_signals: false,
-    // The other games on krugou.github.io are none of its business.
-    cookie_path: new URL('.', location.href).pathname,
   });
   const script = document.createElement('script');
   script.async = true;
@@ -48,12 +46,11 @@ export function track(event: string, details: Record<string, string | number | b
   if (on) gtag('event', event, details);
 }
 
-/** Removes the cookies that Google Analytics has set. */
+/** Removes the cookies of Google Analytics. It puts them at the root of the site, whatever cookie_path says. */
 export function forget(): void {
-  const path = new URL('.', location.href).pathname;
   for (const cookie of document.cookie.split('; ')) {
     const name = cookie.split('=')[0];
     if (name !== '_ga' && name !== `_ga_${ID.slice(2)}`) continue;
-    for (const domain of ['', `; domain=${location.hostname}`]) document.cookie = `${name}=; path=${path}${domain}; max-age=0`;
+    for (const domain of ['', `; domain=${location.hostname}`]) document.cookie = `${name}=; path=/${domain}; max-age=0`;
   }
 }
