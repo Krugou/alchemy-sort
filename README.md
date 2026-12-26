@@ -14,6 +14,7 @@ A cosy potion-sorting puzzle for the browser. Pour the layered liquids until eve
 - When only a few obvious pours are left, the game makes them for you. The button with two arrows turns this off.
 - Finished bottles can be hidden, which leaves more room for the rest. They return when the level is won.
 - Quiet background music with a different tune for each mode, and its own button. The speaker button mutes everything.
+- "Reset all data" at the bottom of the mode menu erases your levels, time played and settings, after asking first.
 - In English and Finnish. The game follows your browser's language, and you can switch in the mode menu.
 - The shelf has a few inhabitants. Mind how fast you wave the mouse past the candle, let the books rest, don't tease the bottles, and don't keep them waiting.
 - Something different happens on every Finnish public holiday. Add `?date=2027-05-01` to the address to see another day.

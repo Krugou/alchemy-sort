@@ -14,7 +14,7 @@ import { playfulTitle } from './title';
 import { tumbler } from './tumble';
 import { Refusals } from './moods';
 import { visitAt } from './bedtime';
-import { countPlay, currentLang, load, store } from './storage';
+import { closeStorage, countPlay, currentLang, eraseAll, isErased, load, store } from './storage';
 import { Stopwatch } from './playtime';
 
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
@@ -640,6 +640,20 @@ function showModes(): void {
 }
 $('choose-mode').addEventListener('click', showModes);
 modesDialog.addEventListener('click', (e) => { if (e.target === modesDialog) modesDialog.close(); });
+
+const resetDialog = $<HTMLDialogElement>('confirm-reset');
+$('reset').addEventListener('click', () => resetDialog.showModal());
+$('keep').addEventListener('click', () => resetDialog.close());
+resetDialog.addEventListener('click', (e) => { if (e.target === resetDialog) resetDialog.close(); });
+$('erase').addEventListener('click', () => {
+  eraseAll();
+  location.reload();
+});
+window.addEventListener('storage', (e) => {
+  if (!isErased(e)) return;
+  closeStorage();
+  location.reload();
+});
 
 window.addEventListener('keydown', (e) => {
   if (modesDialog.open) return;

@@ -78,7 +78,18 @@
       <div id="mode-list"></div>
       <div id="languages" role="group" aria-label="Language" data-label="language"></div>
       <p id="played"></p>
-      <p id="version"></p>
+      <div id="about">
+        <p id="version"></p>
+        <button id="reset" type="button" data-text="reset">Reset all data</button>
+      </div>
+    </dialog>
+    <dialog id="confirm-reset" role="alertdialog" aria-labelledby="reset-title" aria-describedby="reset-text">
+      <h2 id="reset-title" data-text="resetTitle">Erase everything?</h2>
+      <p id="reset-text" data-text="resetText">Your levels in every mode, the time played and your settings will be erased. This cannot be undone.</p>
+      <div class="choices">
+        <button id="keep" type="button" data-text="keep" autofocus>Cancel</button>
+        <button id="erase" type="button" data-text="erase">Erase everything</button>
+      </div>
     </dialog>
     <noscript>Krugou's Alchemy Sort needs JavaScript to run.</noscript>
     <script type="module" src="/src/main.ts"></script>

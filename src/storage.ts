@@ -77,7 +77,26 @@ export function load(): { save: Save; first: boolean } {
 
 export const currentLang = (save: Save): Lang => save.lang ?? pickLang(navigator.languages ?? []);
 
+/** Nothing may be written any more: the page is about to start afresh. */
+let closed = false;
+export function closeStorage(): void { closed = true; }
+
+/** Forgets the player: every level, the time played and the settings. The page has to be loaded again after this. */
+export function eraseAll(): void {
+  closeStorage();
+  // Version 1 as well, or its progress would come back.
+  for (const key of [CLASSIC_KEY, TIME_KEY, KEY]) {
+    try {
+      localStorage.removeItem(key);
+    } catch { /* Then nothing was stored either. */ }
+  }
+}
+
+/** Another tab has erased everything, and this one must not put it back. */
+export const isErased = (e: StorageEvent): boolean => (e.key === KEY || e.key === null) && e.newValue === null;
+
 export function store(save: Save): void {
+  if (closed) return;
   try {
     localStorage.setItem(KEY, JSON.stringify(save));
   } catch { /* Private mode or full storage: the game still works, it just will not resume. */ }
@@ -86,7 +105,7 @@ export function store(save: Save): void {
 /** Adds to the time played and returns it. Kept apart from the rest and read afresh, so that two open tabs add up. */
 export function countPlay(spent: number): Played {
   const played = addPlay(read(TIME_KEY), spent, dayOf(new Date()));
-  if (spent) {
+  if (spent && !closed) {
     try {
       localStorage.setItem(TIME_KEY, JSON.stringify(played));
     } catch { /* As above. */ }
