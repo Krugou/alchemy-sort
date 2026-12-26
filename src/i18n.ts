@@ -82,6 +82,8 @@ const en = {
   lost: 'This can no longer be finished.',
   undoSome: 'Undo a few, or restart.',
   undoOrAdd: 'Undo, or add a bottle.',
+  /** On the bookworm's sign, so it has to be short. */
+  shh: 'Shh!',
   empty: 'empty',
   finished: 'finished',
   fromTop: (layers: string) => `${layers}, from the top`,
@@ -177,6 +179,7 @@ const fi: Text = {
   lost: 'Tasoa ei voi enää ratkaista tästä.',
   undoSome: 'Kumoa muutama kaato tai aloita alusta.',
   undoOrAdd: 'Kumoa tai lisää pullo.',
+  shh: 'Hys!',
   empty: 'tyhjä',
   finished: 'valmis',
   fromTop: (layers) => `ylhäältä alas ${layers}`,

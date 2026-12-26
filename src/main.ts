@@ -48,6 +48,11 @@ let bottleButtons: HTMLButtonElement[] = [];
 scene.onCork = () => sound.cork();
 scene.flame.onOut = () => sound.blow();
 scene.flame.onLit = () => sound.light();
+scene.cat.onKnock = () => {
+  scene.books.knock();
+  sound.thud();
+};
+scene.cat.onStretch = () => sound.meow();
 scene.isCorked = (w, i) => isFinished(run.level, run.state, w, i);
 
 const count = (i: number): number => run.bottles[i].length;
@@ -246,8 +251,27 @@ function checkLost(): void {
   lost = !path && exhausted;
 }
 
+/** Taps in a row on one bottle; too many give it the hiccups. */
+let pokes = { bottle: -1, n: 0, t: 0 };
+const HICCUP_AT = 6;
+function poke(i: number): void {
+  const t = performance.now();
+  pokes = { bottle: i, n: pokes.bottle === i && t - pokes.t < 1200 ? pokes.n + 1 : 1, t };
+  if (pokes.n < HICCUP_AT || pokes.n % 3) return;
+  const at = run;
+  // Hiccups never come alone.
+  for (const wait of [0, 900]) {
+    setTimeout(() => {
+      if (at !== run || scene.isPouringFrom(i) || scene.away[i]) return;
+      scene.hiccup(i);
+      sound.hiccup();
+    }, wait);
+  }
+}
+
 function tap(i: number): void {
   if (won) return;
+  poke(i);
   if (lighting) {
     if (run.peek(i)) {
       lighting = false;
@@ -410,6 +434,7 @@ hideDoneBtn.addEventListener('click', () => {
 function setLang(next: Lang): void {
   lang = next;
   text = TEXTS[lang];
+  scene.books.shh = text.shh;
   translatePage(lang);
 }
 
@@ -471,7 +496,14 @@ window.addEventListener('pointermove', (e) => {
   // After a longer gap the pointer may have come back from anywhere.
   if (dt < 0.1 && !modesDialog.open) scene.brush(pointer.x, pointer.y, e.clientX, e.clientY, Math.max(dt, 0.004));
   pointer = { x: e.clientX, y: e.clientY, t: e.timeStamp };
+  document.body.style.cursor = scene.overBooks(e.clientX, e.clientY) ? 'pointer' : '';
 });
+window.addEventListener('click', (e) => {
+  if (modesDialog.open || (e.target as Element).closest('button, dialog') || !scene.overBooks(e.clientX, e.clientY)) return;
+  if (scene.books.poke()) sound.shush();
+  else sound.squeak();
+});
+for (const type of ['pointermove', 'pointerdown', 'keydown']) window.addEventListener(type, () => scene.wake(), true);
 
 // Browsers allow audio only after a click or key press; this runs before the buttons' own handlers.
 for (const type of ['click', 'keydown']) window.addEventListener(type, () => sound.unlock(), true);

@@ -1,4 +1,6 @@
+import { Books } from './books';
 import { Candle, type Place } from './candle';
+import { BY_BOOKS, Cat } from './cat';
 import type { Bottle } from './engine';
 import { colorOf, hotAt, hotTarget, isFrozen, isHot, type WorldMove } from './modes';
 import {
@@ -17,6 +19,8 @@ interface View {
   liftV: number;
   slosh: number;
   shake: number;
+  /** Time left of a hiccup. */
+  hic: number;
   cork: number;
   /** 1 on the shelf, 0 once put away. */
   shown: number;
@@ -71,6 +75,15 @@ export class Scene {
   /** Where the candle stands, if there is room for one. */
   private candle: Place | null = null;
   readonly flame = new Candle();
+  /** Where the books lie, on the same screens as the candle. */
+  private pile: Place | null = null;
+  readonly books = new Books();
+  /** Where the cat sleeps, in front of the bottles. */
+  private rug: Place = { x: 0, y: 0, s: 20 };
+  readonly cat = new Cat();
+  private bubbles: { x: number; y: number; r: number; life: number; color: string; sign: 1 | -1 }[] = [];
+  /** Seconds since the player last did anything. */
+  private quiet = 0;
   private now = 0;
   private last = 0;
 
@@ -172,7 +185,7 @@ export class Scene {
       world.homes = world.sign === 1 ? homes : homes.map(({ x, y }) => ({ x, y: -(y + this.thickness) }));
       world.homes.forEach((home, i) => {
         world.views[i] ??= {
-          x: home.x, y: home.y - s * 0.8, lift: 0, liftV: 0, slosh: 1, shake: 0, cork: 0, shown: this.away[i] ? 0 : 1, swirl: 0, swirlColors: [0, 0],
+          x: home.x, y: home.y - s * 0.8, lift: 0, liftV: 0, slosh: 1, shake: 0, hic: 0, cork: 0, shown: this.away[i] ? 0 : 1, swirl: 0, swirlColors: [0, 0],
         };
         if (!glide || world.views[i].shown < 0.02) Object.assign(world.views[i], home);
       });
@@ -183,7 +196,10 @@ export class Scene {
     this.candle = margin > 130
       ? { x: stage.x + stage.w - Math.min(margin / 2, 170), y: shelf, s: Math.min(s, 30) }
       : null;
-    this.paintBackground(margin > 130 ? stage.x + Math.min(margin / 2, 170) : null);
+    this.pile = this.candle && { ...this.candle, x: stage.x + Math.min(margin / 2, 170) };
+    const unit = Math.min(s, 30);
+    this.rug = { x: this.pile ? this.pile.x + BY_BOOKS * unit : this.w * 0.42, y: shelf, s: unit };
+    this.paintBackground();
     if (this.piped) this.paintPipe(spots);
 
     return homes.map(({ x, y }) => ({
@@ -260,6 +276,23 @@ export class Scene {
     if (this.candle) this.flame.brush(this.candle, ax, ay, bx, by, dt);
   }
 
+  /** The player is there: the cat has no business on the shelf. */
+  wake(): void { this.quiet = 0; }
+
+  overBooks(x: number, y: number): boolean { return !!this.pile && this.books.isAt(this.pile, x, y); }
+
+  /** The bottle hops, wobbles and lets go of a bubble. */
+  hiccup(i: number): void {
+    this.worlds.forEach(({ views, homes, bottles, sign }) => {
+      views[i].hic = 0.8;
+      const top = bottles[i].at(-1);
+      this.bubbles.push({
+        x: homes[i].x, y: homes[i].y + (MOUTH_Y - 0.7) * this.s, r: 0.34 + Math.random() * 0.14, life: 1,
+        color: top === undefined ? '#cfe6da' : LIQUIDS[colorOf(top)].hex, sign,
+      });
+    });
+  }
+
   private step(dt: number): void {
     const now = this.now;
     if (this.candle) this.flame.step(dt, (this.w - this.candle.x) / this.candle.s + 1, this.reduced.matches);
@@ -268,6 +301,16 @@ export class Scene {
       this.pours = this.pours.filter((p) => !done.includes(p));
       done.forEach((p) => { const v = this.worlds[p.world].views[p.from]; v.lift = 0; v.liftV = 0; p.onDone(); });
     }
+    this.quiet += dt;
+    this.cat.step(dt, this.quiet, this.rug.x / this.rug.s + 3, !!this.pile && this.books.hasTop, this.reduced.matches);
+    this.books.push = this.cat.push;
+    this.books.step(dt, this.cat.phase === 'away');
+    for (const b of this.bubbles) {
+      b.life -= dt / 1.7;
+      if (!this.reduced.matches) b.y -= dt * 1.7 * this.s;
+    }
+    this.bubbles = this.bubbles.filter((b) => b.life > 0);
+
     const k = 1 - Math.exp(-dt * 13);
     this.worlds.forEach(({ views, homes, bottles }, w) => views.forEach((v, i) => {
       const home = homes[i];
@@ -279,6 +322,7 @@ export class Scene {
       v.lift += v.liftV * dt;
       v.slosh *= Math.exp(-dt * 2.6);
       v.shake = Math.max(0, v.shake - dt * 2.8);
+      v.hic = Math.max(0, v.hic - dt);
       v.swirl = Math.max(0, v.swirl - dt);
       v.shown = lerp(v.shown, this.away[i] ? 0 : 1, k);
 
@@ -306,7 +350,7 @@ export class Scene {
 
   // ---- Drawing -------------------------------------------------------------
 
-  private paintBackground(booksX: number | null): void {
+  private paintBackground(): void {
     const g = this.bg.getContext('2d')!;
     const { w, h, s } = this;
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
@@ -354,27 +398,6 @@ export class Scene {
       g.fillStyle = 'rgba(255,206,138,.32)';
       g.fillRect(0, y, w, 1);
     }
-
-    if (booksX !== null) {
-      const y = this.rowYs[this.rowYs.length - 1];
-      const u = this.candle!.s;
-      const books: [number, number, string, number][] = [
-        [5.6, 1.05, '#54302c', 0], [5, 0.85, '#2f4a45', 0.25], [4.3, 0.95, '#6a5230', -0.2],
-      ];
-      let by = y;
-      for (const [bw, bh, color, off] of books) {
-        by -= bh * u;
-        const x = booksX - (bw / 2 - off) * u;
-        g.fillStyle = color;
-        g.beginPath();
-        g.roundRect(x, by, bw * u, bh * u - 1, [u * 0.3, 2, 2, u * 0.3]);
-        g.fill();
-        g.fillStyle = 'rgba(255,214,150,.28)';
-        for (const band of [0.5, 0.75, bw - 0.9]) g.fillRect(x + band * u, by, 2, bh * u - 1);
-        g.fillStyle = 'rgba(255,220,170,.14)';
-        g.fillRect(x + 2, by, bw * u - 4, 1.5);
-      }
-    }
   }
 
   /** The heat pipe in frost mode: along every shelf, and down the side to the next one. */
@@ -412,6 +435,7 @@ export class Scene {
     if (!this.bg.width) return;
     g.drawImage(this.bg, 0, 0);
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    if (this.pile) this.books.draw(g, this.pile, this.now, this.reduced.matches);
     if (this.candle) {
       if (this.flame.lit < 0.99) {
         // The room goes dim, but the bottles stay bright enough to play.
@@ -437,6 +461,8 @@ export class Scene {
       }
     }
     if (this.worlds.length) this.drawWorld(0);
+    this.cat.draw(g, this.rug, this.now, this.reduced.matches);
+    this.bubbles.forEach((b) => this.drawBubble(b));
 
     g.globalCompositeOperation = 'lighter';
     for (const p of this.sparks) {
@@ -448,6 +474,31 @@ export class Scene {
     }
     g.globalAlpha = 1;
     g.globalCompositeOperation = 'source-over';
+  }
+
+  /** Rises, wobbles and pops. */
+  private drawBubble({ x, y, r, life, color, sign }: Scene['bubbles'][number]): void {
+    const g = this.ctx;
+    const pop = clamp01(1 - life / 0.08);
+    const age = 1 - life;
+    const wob = this.reduced.matches ? 0 : Math.sin(age * 24) * 0.06;
+    g.save();
+    g.translate(x + (this.reduced.matches ? 0 : Math.sin(age * 9) * 0.35 * this.s), y * sign);
+    g.scale(this.s, this.s);
+    g.globalAlpha = 1 - pop;
+    const size = r * Math.min(1, age * 8 + 0.3) * (1 + pop * 0.6);
+    g.beginPath();
+    g.ellipse(0, 0, size * (1 + wob), size * (1 - wob), 0, 0, TAU);
+    g.fillStyle = rgba(color, 0.32);
+    g.fill();
+    g.strokeStyle = tint(color, 0.5);
+    g.lineWidth = 0.06;
+    g.stroke();
+    g.fillStyle = 'rgba(255,255,255,.75)';
+    g.beginPath();
+    g.arc(-size * 0.35, -size * 0.38, size * 0.16, 0, TAU);
+    g.fill();
+    g.restore();
   }
 
   private drawWorld(w: number): void {
@@ -502,7 +553,10 @@ export class Scene {
     const shake = this.reduced.matches ? 0 : Math.sin(v.shake * 26) * v.shake * 0.16 * s;
     const runs = this.contents(w, i);
     const color = runs.length ? LIQUIDS[runs[runs.length - 1][0]].hex : '#cfe6da';
-    const y = v.y - v.lift * s;
+    // A hiccup is a small hop; the tilt stays below what counts as pouring.
+    const hic = this.reduced.matches ? 0 : v.hic / 0.8;
+    const y = v.y - (v.lift + Math.max(0, Math.sin((1 - hic) * Math.PI * 3)) * hic * 0.42) * s;
+    const wobble = Math.sin(hic * 24) * hic * 0.045;
 
     // Coloured light on the shelf, and a halo while the bottle is held or finished.
     const g = this.ctx;
@@ -518,7 +572,7 @@ export class Scene {
     g.restore();
     const halo = Math.max(clamp01(v.lift / 0.55), v.cork * 0.4);
     if (halo > 0.01) this.halo(v.x, y - 2.9 * s, color, halo);
-    this.drawBottle(v.x + shake, y, 0, runs, w, i, v.cork);
+    this.drawBottle(v.x + shake, y, wobble, runs, w, i, v.cork);
     g.globalAlpha = 1;
   }
 

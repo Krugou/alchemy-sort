@@ -12,7 +12,7 @@ A cosy potion-sorting puzzle for the browser. Pour the layered liquids until eve
 - Finished bottles can be hidden, which leaves more room for the rest. They return when the level is won.
 - Quiet background music with a different tune for each mode, and its own button. The speaker button mutes everything.
 - In English and Finnish. The game follows your browser's language, and you can switch in the mode menu.
-- On wide screens a candle lights the shelf. Mind how fast you wave the mouse past it.
+- The shelf has a few inhabitants. Mind how fast you wave the mouse past the candle, let the books rest, and don't tease the bottles.
 - Keyboard: Tab and Enter to play, U to undo, Esc to put a bottle down.
 
 ## Modes

@@ -6,7 +6,10 @@ export interface Place { x: number; y: number; s: number }
 interface Person {
   /** Distance to the right of the candle, in units. */
   x: number;
-  phase: 'come' | 'light' | 'go';
+  /** Tired of it, they go to fetch a glass cover, bring it, put it on, look smug and take it off again. */
+  phase: 'come' | 'light' | 'go' | 'fetch' | 'bring' | 'cover' | 'smug' | 'lift';
+  /** Carrying the glass cover instead of the taper. */
+  glass: boolean;
   /** Seconds spent in this phase; negative while still startled. */
   t: number;
 }
@@ -26,6 +29,14 @@ const PACE = 2.6;
 const DARK = 1.2;
 const TOUCH = 0.8;
 const DONE = 1.7;
+/** How many times it may be blown out before they have had enough, and how long it must burn for them to forget. */
+const PATIENCE = 5;
+const FORGET = 25;
+const COVER = 1.6;
+const SMUG = 14;
+/** The knob of the cover: when it is on, and how high it has to be lifted to clear the flame. */
+const KNOB_Y = -6.1;
+const CLEAR_Y = -8.9;
 const HAND_X = 0.34;
 const HAND_Y = -1.12;
 const TAU = Math.PI * 2;
@@ -35,6 +46,7 @@ const POLE = Math.hypot(WICK_Y - HAND_Y, STAND - HAND_X);
 
 const clamp01 = (v: number): number => Math.max(0, Math.min(1, v));
 const ease = (t: number): number => t * t * (3 - 2 * t);
+const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
 
 export class Candle {
   /** How brightly it burns, from 0 to 1. */
@@ -43,6 +55,12 @@ export class Candle {
   person: Person | null = null;
   onOut: () => void = () => {};
   onLit: () => void = () => {};
+  /** Under glass, where no draught can reach it. */
+  covered = false;
+  private count = 0;
+  private burning = 0;
+  /** Time left of a slow shake of the head at someone who still tries. */
+  private tease = 0;
   private dark = 0;
   private gust = 0;
   private smoke: Smoke[] = [];
@@ -57,16 +75,23 @@ export class Candle {
     const u = clamp01(((place.x - ax) * dx + (place.y + FLAME_Y * place.s - ay) * dy) / length ** 2);
     const gap = Math.hypot(ax + dx * u - place.x, ay + dy * u - place.y - FLAME_Y * place.s);
     if (gap > NEAR * place.s) return;
+    const fast = length > 20 && length / dt > FAST;
+    if (this.covered) {
+      if (fast) this.tease = 0.9;
+      return;
+    }
     this.gust = Math.max(-1, Math.min(1, dx / dt / FAST));
-    if (length > 20 && length / dt > FAST) this.blowOut();
+    if (fast) this.blowOut();
   }
 
   blowOut(): void {
-    if (this.out) return;
+    if (this.out || this.covered) return;
     this.out = true;
     this.dark = 0;
-    // Caught on the way home: a start, and then back to work.
-    if (this.person) Object.assign(this.person, { phase: 'come', t: -0.7 });
+    this.burning = 0;
+    this.count++;
+    // Caught on the way home: a start, and then back to work. The taper has to be fetched first if they hold the cover.
+    if (this.person) Object.assign(this.person, { phase: this.person.glass ? 'fetch' : 'come', t: -0.7 });
     this.onOut();
   }
 
@@ -74,6 +99,9 @@ export class Candle {
   step(dt: number, edge: number, still: boolean): void {
     this.lit += ((this.out ? 0 : 1) - this.lit) * (1 - Math.exp(-dt * (this.out ? 16 : 5)));
     this.gust *= Math.exp(-dt * 5);
+    this.tease = Math.max(0, this.tease - dt);
+    this.burning += dt;
+    if (!this.out && !this.person && this.burning > FORGET) this.count = 0;
     if (this.out) {
       this.dark += dt;
       if (!still && this.dark < 2.2 && Math.random() < dt * 16) {
@@ -88,20 +116,42 @@ export class Candle {
     this.smoke = this.smoke.filter((p) => p.life > 0);
 
     if (!this.person) {
-      if (this.out && this.dark > DARK) this.person = { x: still ? STAND : edge, phase: 'come', t: 0 };
+      if (this.out && this.dark > DARK) this.person = { x: still ? STAND : edge, phase: 'come', t: 0, glass: false };
       return;
     }
     const p = this.person;
     p.t += dt;
-    if (p.phase === 'come' && p.t > 0) {
+    const start = (phase: Person['phase']): void => { Object.assign(p, { phase, t: 0 }); };
+    if ((p.phase === 'come' || p.phase === 'bring') && p.t > 0) {
       p.x = still ? STAND : Math.max(STAND, p.x - PACE * dt);
-      if (p.x === STAND) Object.assign(p, { phase: 'light', t: 0 });
+      if (p.x === STAND) start(p.phase === 'come' ? 'light' : 'cover');
+    } else if (p.phase === 'fetch' && p.t > 0) {
+      p.x = still ? edge : p.x + PACE * 1.5 * dt;
+      if (p.x >= edge) {
+        p.glass = !p.glass && !this.out;
+        start(p.glass ? 'bring' : 'come');
+      }
+    } else if (p.phase === 'cover') {
+      // Once it is on its way down, it is too late to blow.
+      if (p.t > COVER * 0.7) this.covered = true;
+      if (p.t > COVER) {
+        p.glass = false;
+        start('smug');
+      }
+    } else if (p.phase === 'smug' && p.t > SMUG) {
+      p.glass = true;
+      start('lift');
+    } else if (p.phase === 'lift' && p.t > COVER) {
+      this.covered = false;
+      this.count = 0;
+      this.burning = 0;
+      start('go');
     } else if (p.phase === 'light') {
       if (this.out && p.t > TOUCH) {
         this.out = false;
         this.onLit();
       }
-      if (p.t > DONE) Object.assign(p, { phase: 'go', t: 0 });
+      if (p.t > DONE) start(this.count >= PATIENCE ? 'fetch' : 'go');
     } else if (p.phase === 'go') {
       p.x += PACE * dt;
       if (still || p.x > edge) this.person = null;
@@ -128,6 +178,7 @@ export class Candle {
       g.arc(0.03, WICK_Y, 0.07, 0, TAU);
       g.fill();
     }
+    if (this.covered && !this.person?.glass) drawGlass(g, 0, KNOB_Y);
     if (this.person) this.drawPerson(g, this.person, t, still);
     g.restore();
   }
@@ -184,20 +235,21 @@ export class Candle {
 
   /** About as tall as half the candle, in a cap, coat and scarf, with a taper on a long pole. */
   private drawPerson(g: CanvasRenderingContext2D, p: Person, t: number, still: boolean): void {
-    const walking = !still && p.t > 0 && p.phase !== 'light';
+    const walking = !still && p.t > 0 && ['come', 'go', 'fetch', 'bring'].includes(p.phase);
     const stride = walking ? Math.sin(p.x * 5.2) : 0;
     const hop = p.t < 0 && !still ? Math.sin(clamp01((p.t + 0.7) / 0.35) * Math.PI) * 0.32 : 0;
     const raise = p.phase !== 'light' ? 0
       : ease(clamp01(p.t / TOUCH)) * (1 - ease(clamp01((p.t - TOUCH - 0.25) / (DONE - TOUCH - 0.25))));
     g.save();
-    g.translate(p.x, 0);
+    const smug = p.phase === 'smug';
+    g.translate(p.x + (smug && !still ? Math.sin(this.tease * 21) * this.tease * 0.09 : 0), 0);
     g.fillStyle = 'rgba(0,0,0,.35)';
     g.beginPath();
     g.ellipse(0, 0, 0.55, 0.08, 0, 0, TAU);
     g.fill();
     g.translate(0, -hop - Math.abs(stride) * 0.05);
     // Drawn facing right; the candle is to the left.
-    if (p.phase !== 'go') g.scale(-1, 1);
+    if (p.phase !== 'go' && p.phase !== 'fetch') g.scale(-1, 1);
     g.lineCap = 'round';
     g.lineJoin = 'round';
 
@@ -217,7 +269,16 @@ export class Candle {
     const angle = CARRY_ANGLE + (REACH_ANGLE - CARRY_ANGLE) * raise + stride * 0.02;
     const tipX = HAND_X + Math.cos(angle) * POLE;
     const tipY = HAND_Y + Math.sin(angle) * POLE;
-    line('#8a6238', 0.09, HAND_X - Math.cos(angle) * 0.6, HAND_Y - Math.sin(angle) * 0.6, tipX, tipY);
+    if (smug) line('#8a6238', 0.09, -0.62, 0, -0.62, -5.2);
+    else if (p.glass) {
+      const k = p.phase === 'cover' ? p.t / COVER : p.phase === 'lift' ? 1 - p.t / COVER : 0;
+      // Out over the candle and up, then straight down.
+      const over = clamp01(k / 0.6);
+      const knobX = lerp(0.5, p.x, ease(over));
+      const knobY = lerp(lerp(-6.6, CLEAR_Y, ease(clamp01(over * 1.7))), KNOB_Y, ease(clamp01((k - 0.6) / 0.4)));
+      line('#8a6238', 0.09, HAND_X, HAND_Y, knobX, knobY);
+      drawGlass(g, knobX, knobY);
+    } else line('#8a6238', 0.09, HAND_X - Math.cos(angle) * 0.6, HAND_Y - Math.sin(angle) * 0.6, tipX, tipY);
 
     // Coat
     g.fillStyle = '#a5482f';
@@ -229,9 +290,13 @@ export class Candle {
     g.quadraticCurveTo(-0.36, -0.9, -0.2, -1.42);
     g.fill();
     line('#6d2b1c', 0.05, 0.12, -1.3, 0.16, -0.5);
-    line('#8a3a26', 0.2, 0, -1.28, 0.1, -1.02, HAND_X, HAND_Y);
+    // Arms folded, or one hand on the pole
+    if (smug) {
+      line('#7c3221', 0.19, -0.2, -1.22, -0.12, -0.94, 0.3, -1.02);
+      line('#8f3d28', 0.17, 0.26, -1.2, 0.22, -0.9, -0.14, -1.06);
+    } else line('#8a3a26', 0.2, 0, -1.28, 0.1, -1.02, HAND_X, HAND_Y);
     g.fillStyle = '#e9b98f';
-    for (const [x, y, r] of [[HAND_X, HAND_Y, 0.1], [0.02, -1.7, 0.27], [0.29, -1.67, 0.07]]) {
+    for (const [x, y, r] of [smug ? [0.32, -1.02, 0.08] : [HAND_X, HAND_Y, 0.1], [0.02, -1.7, 0.27], [0.29, -1.67, 0.07]]) {
       g.beginPath();
       g.arc(x, y, r, 0, TAU);
       g.fill();
@@ -242,8 +307,15 @@ export class Candle {
     // Eye and cap
     g.fillStyle = '#20150e';
     g.beginPath();
-    g.arc(0.14, -1.73, p.t < 0 ? 0.055 : 0.038, 0, TAU);
-    g.fill();
+    if (smug) {
+      line('#20150e', 0.04, 0.08, -1.72, 0.2, -1.72);
+      g.beginPath();
+      g.arc(0.13, -1.62, 0.09, 0.2, 1.9);
+      g.stroke();
+    } else {
+      g.arc(0.14, -1.73, p.t < 0 ? 0.055 : 0.038, 0, TAU);
+      g.fill();
+    }
     g.fillStyle = '#4f6f5c';
     g.beginPath();
     g.arc(0, -1.8, 0.29, Math.PI, 0);
@@ -251,6 +323,10 @@ export class Candle {
     g.roundRect(0.05, -1.87, 0.42, 0.09, 0.045);
     g.fill();
 
+    if (smug || p.glass) {
+      g.restore();
+      return;
+    }
     // The burning taper
     g.globalCompositeOperation = 'lighter';
     const beat = 1 + Math.sin(t * 17) * 0.12;
@@ -265,4 +341,32 @@ export class Candle {
     g.fill();
     g.restore();
   }
+}
+
+/** The glass cover, hanging from its knob. */
+function drawGlass(g: CanvasRenderingContext2D, x: number, y: number): void {
+  g.save();
+  g.translate(x, y);
+  g.beginPath();
+  g.moveTo(-0.78, 2.75);
+  g.lineTo(-0.78, 1.15);
+  g.bezierCurveTo(-0.78, 0.5, -0.4, 0.27, 0, 0.25);
+  g.bezierCurveTo(0.4, 0.27, 0.78, 0.5, 0.78, 1.15);
+  g.lineTo(0.78, 2.75);
+  g.closePath();
+  g.fillStyle = 'rgba(206,236,222,.13)';
+  g.fill();
+  g.strokeStyle = 'rgba(220,244,232,.72)';
+  g.lineWidth = 0.08;
+  g.stroke();
+  g.strokeStyle = 'rgba(255,255,255,.5)';
+  g.beginPath();
+  g.moveTo(-0.52, 1.1);
+  g.lineTo(-0.52, 2.2);
+  g.stroke();
+  g.fillStyle = '#d8a657';
+  g.beginPath();
+  g.arc(0, 0.12, 0.15, 0, TAU);
+  g.fill();
+  g.restore();
 }

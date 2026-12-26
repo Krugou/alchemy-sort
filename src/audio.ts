@@ -114,22 +114,44 @@ export class Sound {
     [2637, 3520, 2093, 3136].forEach((f, i) => this.glass(f, i * 0.045 + Math.random() * 0.02, 0.035, 0.18));
     this.tone(900, 0.28, 0.09, 0.08, 1500);
   }
+  hiccup(): void {
+    this.tone(240, 0, 0.09, 0.2, 620);
+    this.tone(150, 0.2, 0.16, 0.16, 95, 'triangle');
+    this.glass(1900, 0.95, 0.03, 0.15);
+  }
+  /** The bookworm: a cross little squeak. */
+  squeak(): void {
+    this.tone(980, 0, 0.09, 0.07, 1420, 'triangle');
+    this.tone(1300, 0.11, 0.12, 0.07, 860, 'triangle');
+  }
+  meow(): void {
+    this.tone(520, 0, 0.16, 0.07, 860, 'triangle');
+    this.tone(850, 0.14, 0.3, 0.07, 470, 'triangle');
+  }
+  /** A book sliding off, then landing somewhere below. */
+  thud(): void {
+    this.tone(120, 0.95, 0.2, 0.4, 48);
+    this.tone(210, 0.95, 0.07, 0.15, 90, 'triangle');
+  }
+  shush(): void { this.breath(5200, 3000, 0.5, 0.09, 'bandpass'); }
   /** A candle going out: one short breath. */
-  blow(): void {
+  blow(): void { this.breath(1100, 220, 0.4, 0.22, 'lowpass'); }
+
+  private breath(from: number, to: number, dur: number, vol: number, type: BiquadFilterType): void {
     if (!this.ctx || this.muted) return;
     const t = this.ctx.currentTime;
     const src = this.ctx.createBufferSource();
     src.buffer = this.noise;
     const f = this.ctx.createBiquadFilter();
-    f.type = 'lowpass';
-    f.frequency.setValueAtTime(1100, t);
-    f.frequency.exponentialRampToValueAtTime(220, t + 0.35);
+    f.type = type;
+    f.frequency.setValueAtTime(from, t);
+    f.frequency.exponentialRampToValueAtTime(to, t + dur * 0.9);
     const g = this.ctx.createGain();
     g.gain.setValueAtTime(0, t);
-    g.gain.linearRampToValueAtTime(0.22, t + 0.05);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.4);
+    g.gain.linearRampToValueAtTime(vol, t + 0.05);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     src.connect(f).connect(g).connect(this.out);
-    src.start(t, Math.random() * 0.5, 0.45);
+    src.start(t, Math.random() * 0.4, dur + 0.05);
   }
   light(): void {
     this.tone(180, 0, 0.3, 0.12, 520, 'triangle');
